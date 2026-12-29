@@ -8,6 +8,7 @@ sealed interface AuthUiState {
     data class NotConfigured(val reason: String) : AuthUiState
     data object SignedOut : AuthUiState
     data class OtpSent(val phoneE164: String, val phoneMasked: String) : AuthUiState
+    data class ConfirmationSent(val emailMasked: String) : AuthUiState
     data class SignedIn(
         val userId: String,
         val phoneMasked: String,
@@ -138,6 +139,78 @@ class PhoneAuthManager(
         )
     }
 
+    suspend fun signInWithEmail(rawEmail: String, password: String): Result<CloudSession> {
+        val cfg = SupabaseConfig.current
+        if (!cfg.isConfigured) {
+            val err = IllegalStateException(cfg.reason ?: "Supabase backend not configured.")
+            _authState.value = AuthUiState.NotConfigured(err.message.orEmpty())
+            return Result.failure(err)
+        }
+        val email = rawEmail.trim()
+        if (!isValidEmail(email)) {
+            return Result.failure(IllegalArgumentException("Enter a valid email address."))
+        }
+        if (password.length < 6) {
+            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+        }
+
+        // Password is sent directly over HTTPS and never stored or logged.
+        return client.signInWithEmail(email, password).fold(
+            onSuccess = { session ->
+                sessionStore.saveSession(session)
+                _authState.value = AuthUiState.SignedIn(
+                    userId = session.userId,
+                    phoneMasked = session.phoneMasked,
+                    expiresAtEpochSec = session.expiresAtEpochSec
+                )
+                Result.success(session)
+            },
+            onFailure = { err ->
+                _authState.value = AuthUiState.Error(err.message ?: "Invalid email or password.")
+                Result.failure(err)
+            }
+        )
+    }
+
+    suspend fun signUpWithEmail(rawEmail: String, password: String): Result<EmailSignUpResult> {
+        val cfg = SupabaseConfig.current
+        if (!cfg.isConfigured) {
+            val err = IllegalStateException(cfg.reason ?: "Supabase backend not configured.")
+            _authState.value = AuthUiState.NotConfigured(err.message.orEmpty())
+            return Result.failure(err)
+        }
+        val email = rawEmail.trim()
+        if (!isValidEmail(email)) {
+            return Result.failure(IllegalArgumentException("Enter a valid email address."))
+        }
+        if (password.length < 6) {
+            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+        }
+
+        return client.signUpWithEmail(email, password).fold(
+            onSuccess = { result ->
+                when (result) {
+                    is EmailSignUpResult.SignedIn -> {
+                        sessionStore.saveSession(result.session)
+                        _authState.value = AuthUiState.SignedIn(
+                            userId = result.session.userId,
+                            phoneMasked = result.session.phoneMasked,
+                            expiresAtEpochSec = result.session.expiresAtEpochSec
+                        )
+                    }
+                    is EmailSignUpResult.ConfirmationRequired -> {
+                        _authState.value = AuthUiState.ConfirmationSent(result.emailMasked)
+                    }
+                }
+                Result.success(result)
+            },
+            onFailure = { err ->
+                _authState.value = AuthUiState.Error(err.message ?: "Could not create account.")
+                Result.failure(err)
+            }
+        )
+    }
+
     suspend fun signOut() {
         val session = sessionStore.loadSession()
         if (session != null && SupabaseConfig.isConfigured) {
@@ -192,6 +265,19 @@ class PhoneAuthManager(
             } else {
                 "•••• $last4"
             }
+        }
+
+        fun isValidEmail(email: String): Boolean =
+            email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
+
+        fun maskEmail(email: String): String {
+            val trimmed = email.trim()
+            val at = trimmed.indexOf('@')
+            if (at <= 0 || at == trimmed.lastIndex) return "••••"
+            val local = trimmed.substring(0, at)
+            val domain = trimmed.substring(at)
+            val prefix = local.take(minOf(2, local.length))
+            return "$prefix•••$domain"
         }
     }
 }

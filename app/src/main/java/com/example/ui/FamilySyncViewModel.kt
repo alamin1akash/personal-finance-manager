@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cloud.AuthUiState
+import com.example.cloud.EmailSignUpResult
 import com.example.cloud.PhoneAuthManager
 import com.example.cloud.SecureSessionStore
 import com.example.cloud.SupabaseClient
@@ -188,6 +189,42 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    // --- Email Auth ---
+    fun signInWithEmail(email: String, password: String) {
+        viewModelScope.launch {
+            authManager.signInWithEmail(email, password).fold(
+                onSuccess = {
+                    _statusMessage.value = "Signed in securely."
+                    if (sessionStore.getLastSyncEnabled()) {
+                        CloudSyncScheduler.schedulePeriodicSync(getApplication())
+                    }
+                },
+                onFailure = { _statusMessage.value = it.message ?: "Sign in failed." }
+            )
+        }
+    }
+
+    fun signUpWithEmail(email: String, password: String) {
+        viewModelScope.launch {
+            authManager.signUpWithEmail(email, password).fold(
+                onSuccess = { result ->
+                    when (result) {
+                        is EmailSignUpResult.SignedIn -> {
+                            _statusMessage.value = "Account created and signed in."
+                            if (sessionStore.getLastSyncEnabled()) {
+                                CloudSyncScheduler.schedulePeriodicSync(getApplication())
+                            }
+                        }
+                        is EmailSignUpResult.ConfirmationRequired -> {
+                            _statusMessage.value = "Check your email to confirm your account, then sign in."
+                        }
+                    }
+                },
+                onFailure = { _statusMessage.value = it.message ?: "Sign up failed." }
+            )
+        }
+    }
+
     fun signOut() {
         viewModelScope.launch {
             CloudSyncScheduler.cancelAll(getApplication())
@@ -219,7 +256,7 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         if (authManager.getCurrentSession() == null) {
-            _statusMessage.value = "Sign in with Phone OTP to sync with cloud."
+            _statusMessage.value = "Sign in with Email to sync with cloud."
             return
         }
         viewModelScope.launch {

@@ -28,6 +28,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
@@ -214,10 +215,13 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
             onUnlocked = { isAppLocked = false }
         )
     } else {
-        // BackHandler: return to Dashboard if on another screen
+        // BackHandler: return to Settings from its sub-screens, otherwise Home
         if (currentScreen != AppScreen.DASHBOARD) {
             BackHandler {
-                currentScreen = AppScreen.DASHBOARD
+                currentScreen = when (currentScreen) {
+                    AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS -> AppScreen.SETTINGS
+                    else -> AppScreen.DASHBOARD
+                }
             }
         }
 
@@ -230,7 +234,8 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                             Text(
                                 text = when (currentScreen) {
                                     AppScreen.LOANS -> Strings.loansAndDebts(language)
-                                    AppScreen.FAMILY -> if (isBn) "ফ্যামিলি ও সিঙ্ক" else "Family & Sync"
+                                    AppScreen.FAMILY -> if (isBn) "ফ্যামিলি হাব" else "Family Hub"
+                                    AppScreen.BUDGETS_AND_REPORTS -> Strings.reports(language)
                                     else -> Strings.appName(language)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
@@ -337,13 +342,6 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                 tonalElevation = 3.dp
             ) {
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.DASHBOARD,
-                    onClick = { currentScreen = AppScreen.DASHBOARD },
-                    icon = { Icon(Icons.Default.Home, contentDescription = Strings.navHome(language)) },
-                    label = { Text(Strings.navHome(language), fontSize = 11.sp, maxLines = 1) },
-                    modifier = Modifier.testTag("nav_dashboard")
-                )
-                NavigationBarItem(
                     selected = currentScreen == AppScreen.ACCOUNTS,
                     onClick = { currentScreen = AppScreen.ACCOUNTS },
                     icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = Strings.navWallets(language)) },
@@ -358,17 +356,21 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                     modifier = Modifier.testTag("nav_transactions")
                 )
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.BUDGETS_AND_REPORTS,
-                    onClick = {
-                        reportsInitialSubTab = 0
-                        currentScreen = AppScreen.BUDGETS_AND_REPORTS
-                    },
-                    icon = { Icon(Icons.Default.BarChart, contentDescription = Strings.navReports(language)) },
-                    label = { Text(Strings.navReports(language), fontSize = 11.sp, maxLines = 1) },
-                    modifier = Modifier.testTag("nav_reports")
+                    selected = currentScreen == AppScreen.DASHBOARD,
+                    onClick = { currentScreen = AppScreen.DASHBOARD },
+                    icon = { Icon(Icons.Default.Home, contentDescription = Strings.navHome(language)) },
+                    label = { Text(Strings.navHome(language), fontSize = 11.sp, maxLines = 1) },
+                    modifier = Modifier.testTag("nav_dashboard")
                 )
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.LOANS || currentScreen == AppScreen.FAMILY,
+                    selected = currentScreen == AppScreen.FAMILY,
+                    onClick = { currentScreen = AppScreen.FAMILY },
+                    icon = { Icon(Icons.Default.Group, contentDescription = if (isBn) "ফ্যামিলি" else "Family") },
+                    label = { Text(if (isBn) "ফ্যামিলি" else "Family", fontSize = 11.sp, maxLines = 1) },
+                    modifier = Modifier.testTag("nav_family")
+                )
+                NavigationBarItem(
+                    selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.LOANS || currentScreen == AppScreen.BUDGETS_AND_REPORTS,
                     onClick = { currentScreen = AppScreen.SETTINGS },
                     icon = { Icon(Icons.Default.Settings, contentDescription = Strings.navSettings(language)) },
                     label = { Text(Strings.navSettings(language), fontSize = 11.sp, maxLines = 1) },
@@ -487,6 +489,10 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                         onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
                         onToggleHideBalances = { viewModel.toggleHideBalances() },
                         onOpenLoans = { currentScreen = AppScreen.LOANS },
+                        onOpenReports = {
+                            reportsInitialSubTab = 0
+                            currentScreen = AppScreen.BUDGETS_AND_REPORTS
+                        },
                         onOpenBudgets = {
                             reportsInitialSubTab = 1
                             currentScreen = AppScreen.BUDGETS_AND_REPORTS
@@ -500,6 +506,8 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                     AppScreen.FAMILY -> FamilyHubScreen(
                         familyViewModel = familyViewModel,
                         accounts = accounts,
+                        accountBalances = accountBalances,
+                        hideBalances = hideBalances,
                         language = language
                     )
                 }

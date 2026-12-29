@@ -73,7 +73,7 @@ object SupabaseConfig {
                 isConfigured = false,
                 url = "",
                 anonKey = "",
-                reason = "Security violation: service_role keys are strictly forbidden in the Android app."
+                reason = "Security violation: service_role / secret keys are strictly forbidden in the Android app."
             )
         }
 
@@ -85,9 +85,11 @@ object SupabaseConfig {
     }
 
     /**
-     * Best-effort check to refuse accidental embedding of a Supabase `service_role` JWT.
+     * Best-effort check to refuse accidental embedding of a Supabase `service_role` JWT
+     * or `sb_secret_...` secret API key.
      */
     fun isServiceRoleKey(key: String): Boolean {
+        if (key.startsWith("sb_secret_", ignoreCase = true)) return true
         if (key.contains("service_role", ignoreCase = true)) return true
         val parts = key.split(".")
         if (parts.size != 3) return false

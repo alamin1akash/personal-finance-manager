@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Group
@@ -80,6 +81,7 @@ fun SettingsScreen(
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleHideBalances: () -> Unit,
     onOpenLoans: () -> Unit,
+    onOpenReports: () -> Unit = {},
     onOpenBudgets: () -> Unit,
     onOpenReviewInbox: () -> Unit,
     onOpenFamily: () -> Unit = {},
@@ -285,6 +287,15 @@ fun SettingsScreen(
                     subtitle = if (isBn) "ধার দেওয়া, ঋণ ও কিস্তি পরিশোধ" else "Track money lent, borrowed & repayments",
                     onClick = onOpenLoans,
                     testTag = "settings_open_loans"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.BarChart,
+                    iconTint = TransferBlue,
+                    title = Strings.reports(language),
+                    subtitle = if (isBn) "চার্ট, মাসিক বিশ্লেষণ, PDF ও CSV এক্সপোর্ট" else "Charts, analytics, PDF & CSV exports",
+                    onClick = onOpenReports,
+                    testTag = "settings_open_reports"
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsRowItem(

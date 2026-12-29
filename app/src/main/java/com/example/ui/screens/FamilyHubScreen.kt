@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SyncProblem
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -40,6 +42,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -102,6 +107,8 @@ import java.util.Locale
 fun FamilyHubScreen(
     familyViewModel: FamilySyncViewModel,
     accounts: List<Account>,
+    accountBalances: Map<Long, Double> = emptyMap(),
+    hideBalances: Boolean = false,
     language: AppLanguage,
     modifier: Modifier = Modifier
 ) {
@@ -141,10 +148,22 @@ fun FamilyHubScreen(
     var conflictToReview by remember { mutableStateOf<SyncOutboxItem?>(null) }
 
     val tabs = if (isBn) {
-        listOf("সিঙ্ক ও অ্যাকাউন্ট", "সদস্য ও আমন্ত্রণ", "ওয়ালেট অনুমতি", "অ্যালাউন্স ও অনুরোধ", "ডিভাইস ও কনফ্লিক্ট")
+        listOf("ড্যাশবোর্ড", "সদস্য", "অনুমতি", "অ্যালাউন্স", "সিঙ্ক ও অ্যাকাউন্ট", "ডিভাইস")
     } else {
-        listOf("Sync & Auth", "Members", "Permissions", "Allowances", "Devices")
+        listOf("Dashboard", "Members", "Permissions", "Allowances", "Sync & Auth", "Devices")
     }
+    val activeGroup = familyGroups.firstOrNull { it.id == activeGroupId }
+    val activeMembersCount = members.count { it.isActive }
+    val sharedBalance = accounts
+        .filter { !it.isArchived && it.ownershipMode != WalletOwnershipMode.PRIVATE }
+        .sumOf { accountBalances[it.id] ?: 0.0 }
+    val pendingAllowanceTotalPoysha = allAllowances
+        .filter { it.status == AllowanceRequestStatus.PENDING }
+        .sumOf { it.amountPoysha } +
+        allMoneyRequests
+            .filter { it.status == MoneyRequestStatus.PENDING || it.status == MoneyRequestStatus.PARTIALLY_APPROVED }
+            .sumOf { it.remainingAmountPoysha }
+    val pendingInvitesCount = invitations.count { it.familyGroupId == activeGroupId && it.status.name == "PENDING" }
 
     LazyColumn(
         modifier = modifier
@@ -154,12 +173,13 @@ fun FamilyHubScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Hero Header with honest live Sync Badge
+        // Redesigned Executive Family Dashboard Hero Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -167,24 +187,36 @@ fun FamilyHubScreen(
                         .background(Brush.linearGradient(listOf(DeepNavy, EmeraldPrimary, EmeraldPrimaryBright)))
                         .padding(18.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(Color.White.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = if (isBn) "ফ্যামিলি ও ক্লাউড সিঙ্ক" else "Family & Cloud Sync",
+                                        text = activeGroup?.name ?: if (isBn) "ফ্যামিলি হাব" else "Family Hub",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
                                     Text(
-                                        text = if (isBn) "রুম অফলাইন-ফার্স্ট • সুপাবেস RLS" else "Offline-First Room • Supabase RLS",
+                                        text = if (activeGroup != null) {
+                                            if (isBn) "$activeMembersCount জন সদস্য • ক্লাউড RLS" else "$activeMembersCount member(s) • Cloud RLS"
+                                        } else {
+                                            if (isBn) "শেয়ার্ড ওয়ালেট, অ্যালাউন্স ও সিঙ্ক" else "Shared wallets, allowances & sync"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.85f)
                                     )
@@ -193,14 +225,53 @@ fun FamilyHubScreen(
                             SyncStatusPill(state = syncBadge, language = language)
                         }
 
+                        // Hero Financial Snapshot
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.13f))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isBn) "শেয়ার্ড ব্যালেন্স" else "Shared Balance",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (hideBalances) "৳ •••••" else CurrencyFormatter.format(sharedBalance, isBn),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = if (isBn) "অপেক্ষমান" else "Pending Flow",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (hideBalances) "৳ ••••" else CurrencyFormatter.format(Money.fromPoysha(pendingAllowanceTotalPoysha), isBn),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFDE68A)
+                                )
+                            }
+                        }
+
                         if (!statusMessage.isNullOrBlank()) {
                             Surface(
-                                color = Color.White.copy(alpha = 0.16f),
+                                color = Color.White.copy(alpha = 0.18f),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -234,7 +305,7 @@ fun FamilyHubScreen(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
                         label = {
-                            val badge = if (idx == 4 && conflicts.isNotEmpty()) " (${conflicts.size})" else ""
+                            val badge = if (idx == 5 && conflicts.isNotEmpty()) " (${conflicts.size})" else ""
                             Text(label + badge)
                         },
                         modifier = Modifier.testTag("family_tab_$idx")
@@ -246,11 +317,44 @@ fun FamilyHubScreen(
         when (selectedTab) {
             0 -> {
                 item {
-                    PhoneAuthCard(
+                    FamilyDashboardContent(
+                        language = language,
+                        hasActiveFamily = activeGroup != null,
+                        members = members,
+                        pendingInvitesCount = pendingInvitesCount,
+                        accounts = accounts,
+                        allowances = allAllowances,
+                        moneyRequests = allMoneyRequests,
+                        pendingOutboxCount = pendingOutboxCount,
+                        conflictCount = conflicts.size,
+                        authState = authState,
+                        isCloudSyncEnabled = isCloudSyncEnabled,
+                        onCreateFamily = { showCreateFamily = true },
+                        onJoinFamily = { showAcceptInvite = true },
+                        onGenerateInvite = {
+                            activeGroup?.let { grp ->
+                                val ownerMember = members.firstOrNull { it.role == FamilyRole.OWNER }
+                                familyViewModel.createInvitation(
+                                    groupId = grp.id,
+                                    createdByMemberId = ownerMember?.id,
+                                    role = FamilyRole.MEMBER
+                                ) { created -> inviteToDisplay = created }
+                            }
+                        },
+                        onSendAllowance = { showSendAllowance = true },
+                        onSyncNow = { familyViewModel.syncNow() },
+                        onOpenTab = { selectedTab = it }
+                    )
+                }
+            }
+
+            4 -> {
+                item {
+                    EmailAuthCard(
                         authState = authState,
                         language = language,
-                        onSendOtp = { familyViewModel.sendOtp(it) },
-                        onVerifyOtp = { phone, otp -> familyViewModel.verifyOtp(phone, otp) },
+                        onSignIn = { email, password -> familyViewModel.signInWithEmail(email, password) },
+                        onSignUp = { email, password -> familyViewModel.signUpWithEmail(email, password) },
                         onSignOut = { familyViewModel.signOut() }
                     )
                 }
@@ -624,7 +728,7 @@ fun FamilyHubScreen(
                 }
             }
 
-            4 -> {
+            5 -> {
                 if (conflicts.isNotEmpty()) {
                     item {
                         Text(if (isBn) "কনফ্লিক্ট পর্যালোচনা প্রয়োজন" else "Conflicts Needing Review", fontWeight = FontWeight.Bold, color = ExpenseRed)
@@ -786,16 +890,18 @@ fun FamilyHubScreen(
 }
 
 @Composable
-private fun PhoneAuthCard(
+private fun EmailAuthCard(
     authState: AuthUiState,
     language: AppLanguage,
-    onSendOtp: (String) -> Unit,
-    onVerifyOtp: (String, String) -> Unit,
+    onSignIn: (String, String) -> Unit,
+    onSignUp: (String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
     val isBn = language == AppLanguage.BN
-    var phoneInput by remember { mutableStateOf("+880") }
-    var otpInput by remember { mutableStateOf("") }
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var isCreateAccountMode by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -806,7 +912,7 @@ private fun PhoneAuthCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isBn) "ফোন OTP অ্যাকাউন্ট" else "Phone OTP Authentication", fontWeight = FontWeight.Bold)
+                Text(if (isBn) "ইমেইল অ্যাকাউন্ট" else "Cloud Account (Email)", fontWeight = FontWeight.Bold)
             }
 
             when (authState) {
@@ -844,48 +950,92 @@ private fun PhoneAuthCard(
                         color = IncomeGreen,
                         fontWeight = FontWeight.SemiBold
                     )
-                    OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.fillMaxWidth().testTag("sign_out_button")
+                    ) {
                         Text(if (isBn) "সাইন আউট" else "Sign Out")
                     }
                 }
-                is AuthUiState.OtpSent -> {
-                    Text(
-                        text = (if (isBn) "OTP পাঠানো হয়েছে: " else "OTP sent to ") + authState.phoneMasked,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = otpInput,
-                        onValueChange = { if (it.length <= 6) otpInput = it },
-                        label = { Text(if (isBn) "৬-সংখ্যার OTP কোড" else "6-Digit OTP Code") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("otp_code_input")
-                    )
-                    Button(
-                        onClick = { onVerifyOtp(authState.phoneE164, otpInput) },
-                        enabled = otpInput.length == 6,
-                        modifier = Modifier.fillMaxWidth().testTag("verify_otp_button")
-                    ) {
-                        Text(if (isBn) "যাচাই করুন" else "Verify & Sign In")
-                    }
-                }
                 else -> {
+                    if (authState is AuthUiState.ConfirmationSent) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (isBn) {
+                                    "${authState.emailMasked}-এ কনফার্মেশন লিংক পাঠানো হয়েছে। ইমেইল নিশ্চিত করে সাইন ইন করুন।"
+                                } else {
+                                    "Confirmation link sent to ${authState.emailMasked}. Confirm your email, then sign in."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !isCreateAccountMode,
+                            onClick = { isCreateAccountMode = false },
+                            label = { Text(if (isBn) "সাইন ইন" else "Sign In") },
+                            modifier = Modifier.testTag("auth_mode_signin")
+                        )
+                        FilterChip(
+                            selected = isCreateAccountMode,
+                            onClick = { isCreateAccountMode = true },
+                            label = { Text(if (isBn) "নতুন অ্যাকাউন্ট" else "Create Account") },
+                            modifier = Modifier.testTag("auth_mode_signup")
+                        )
+                    }
                     OutlinedTextField(
-                        value = phoneInput,
-                        onValueChange = { phoneInput = it },
-                        label = { Text(if (isBn) "মোবাইল নম্বর (+880)" else "Phone Number (+880 default)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        label = { Text(if (isBn) "ইমেইল" else "Email Address") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("phone_otp_input")
+                        modifier = Modifier.fillMaxWidth().testTag("email_auth_input")
+                    )
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        label = { Text(if (isBn) "পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" else "Password (min 6 chars)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("password_auth_input")
                     )
                     if (authState is AuthUiState.Error) {
                         Text(authState.message, style = MaterialTheme.typography.bodySmall, color = ExpenseRed)
                     }
                     Button(
-                        onClick = { onSendOtp(phoneInput) },
-                        modifier = Modifier.fillMaxWidth().testTag("send_otp_button")
+                        onClick = {
+                            if (isCreateAccountMode) {
+                                onSignUp(emailInput, passwordInput)
+                            } else {
+                                onSignIn(emailInput, passwordInput)
+                            }
+                        },
+                        enabled = emailInput.isNotBlank() && passwordInput.length >= 6,
+                        modifier = Modifier.fillMaxWidth().testTag("email_auth_submit_button")
                     ) {
-                        Text(if (isBn) "OTP পাঠান" else "Send OTP")
+                        Text(
+                            if (isCreateAccountMode) {
+                                if (isBn) "অ্যাকাউন্ট তৈরি করুন" else "Create Account"
+                            } else {
+                                if (isBn) "সাইন ইন করুন" else "Sign In"
+                            }
+                        )
                     }
                 }
             }

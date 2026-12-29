@@ -91,7 +91,13 @@ class Phase4SyncAndFamilyTest {
         val fakeAnonJwt = "$header.$anonPayload.sig"
 
         assertFalse(SupabaseConfig.validate("https://proj.supabase.co", fakeServiceRoleJwt).isConfigured)
+        assertFalse(SupabaseConfig.validate("https://proj.supabase.co", "sb_secret_test_value_123").isConfigured)
+        assertTrue(SupabaseConfig.validate("https://proj.supabase.co", "sb_publishable_test_value_123").isConfigured)
         assertTrue(SupabaseConfig.validate("https://proj.supabase.co", fakeAnonJwt).isConfigured)
+
+        assertTrue(PhoneAuthManager.isValidEmail("user@example.com"))
+        assertFalse(PhoneAuthManager.isValidEmail("not-an-email"))
+        assertEquals("us•••@example.com", PhoneAuthManager.maskEmail("user@example.com"))
     }
 
     @Test

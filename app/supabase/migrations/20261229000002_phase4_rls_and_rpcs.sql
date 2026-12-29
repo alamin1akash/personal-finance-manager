@@ -236,29 +236,53 @@ CREATE POLICY transactions_update ON public.transactions
         OR public.has_wallet_perm(wallet_id, auth.uid(), 'approve_transactions')
     );
 
+-- Helpers to break mutual RLS recursion between ledger_journals and ledger_entries
+-- while reading auth.uid() directly and preserving strict per-wallet access control.
+CREATE OR REPLACE FUNCTION public.has_journal_wallet_view_perm(p_journal_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT auth.uid() IS NOT NULL AND EXISTS (
+        SELECT 1
+          FROM public.ledger_entries le
+         WHERE le.journal_id = p_journal_id
+           AND le.wallet_id IS NOT NULL
+           AND public.has_wallet_perm(le.wallet_id, auth.uid(), 'view_transactions')
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_ledger_journal_owner(p_journal_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT auth.uid() IS NOT NULL AND EXISTS (
+        SELECT 1
+          FROM public.ledger_journals lj
+         WHERE lj.id = p_journal_id
+           AND lj.owner_user_id = auth.uid()
+    );
+$$;
+
 -- ledger_journals & ledger_entries: owner or explicit wallet view_transactions permission
+DROP POLICY IF EXISTS ledger_journals_select ON public.ledger_journals;
 CREATE POLICY ledger_journals_select ON public.ledger_journals
     FOR SELECT USING (
         owner_user_id = auth.uid()
-        OR EXISTS (
-            SELECT 1 FROM public.ledger_entries le
-            WHERE le.journal_id = ledger_journals.id
-              AND le.wallet_id IS NOT NULL
-              AND public.has_wallet_perm(le.wallet_id, auth.uid(), 'view_transactions')
-        )
+        OR public.has_journal_wallet_view_perm(id)
     );
+DROP POLICY IF EXISTS ledger_entries_select ON public.ledger_entries;
 CREATE POLICY ledger_entries_select ON public.ledger_entries
     FOR SELECT USING (
-        EXISTS (
-            SELECT 1 FROM public.ledger_journals lj
-            WHERE lj.id = ledger_entries.journal_id
-              AND (
-                  lj.owner_user_id = auth.uid()
-                  OR (
-                      ledger_entries.wallet_id IS NOT NULL
-                      AND public.has_wallet_perm(ledger_entries.wallet_id, auth.uid(), 'view_transactions')
-                  )
-              )
+        public.is_ledger_journal_owner(journal_id)
+        OR (
+            wallet_id IS NOT NULL
+            AND public.has_wallet_perm(wallet_id, auth.uid(), 'view_transactions')
         )
     );
 
@@ -827,6 +851,11 @@ DECLARE
     v_results JSONB := '[]'::jsonb;
 BEGIN
     IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+    -- Ensure caller profile exists before inserting into sync_devices (FK -> public.profiles)
+    INSERT INTO public.profiles (id)
+    VALUES (v_uid)
+    ON CONFLICT (id) DO NOTHING;
 
     -- Auto-register device if not yet registered; reject immediately if revoked
     INSERT INTO public.sync_devices (user_id, device_id, device_name)

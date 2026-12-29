@@ -17,9 +17,14 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+sealed interface EmailSignUpResult {
+    data class SignedIn(val session: CloudSession) : EmailSignUpResult
+    data class ConfirmationRequired(val emailMasked: String) : EmailSignUpResult
+}
+
 /**
- * Lightweight, real HTTPS client for Supabase Auth (Phone OTP), PostgREST RPCs,
- * and Realtime invalidation notifications.
+ * Lightweight, real HTTPS client for Supabase Auth (Email + Password & Phone OTP),
+ * PostgREST RPCs, and Realtime invalidation notifications.
  *
  * Security notes:
  *  - NEVER logs OTP codes, access tokens, refresh tokens, or sensitive financial bodies.
@@ -79,6 +84,52 @@ class SupabaseClient(
                     .build()
                 val responseBody = executeString(request)
                 parseSessionResponse(responseBody, PhoneAuthManager.maskPhone(e164Phone))
+            }
+        }
+
+    suspend fun signUpWithEmail(email: String, password: String): Result<EmailSignUpResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cfg = requireConfig()
+                val bodyJson = JSONObject()
+                    .put("email", email)
+                    .put("password", password)
+                    .toString()
+                val request = Request.Builder()
+                    .url("${cfg.url}/auth/v1/signup")
+                    .addHeader("apikey", cfg.anonKey)
+                    .addHeader("Content-Type", "application/json")
+                    .post(bodyJson.toRequestBody(jsonMediaType))
+                    .build()
+                val responseBody = executeString(request)
+                val obj = JSONObject(responseBody)
+                val accessToken = obj.optString("access_token", "")
+                if (accessToken.isNotBlank()) {
+                    EmailSignUpResult.SignedIn(
+                        parseSessionResponse(responseBody, PhoneAuthManager.maskEmail(email))
+                    )
+                } else {
+                    EmailSignUpResult.ConfirmationRequired(PhoneAuthManager.maskEmail(email))
+                }
+            }
+        }
+
+    suspend fun signInWithEmail(email: String, password: String): Result<CloudSession> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cfg = requireConfig()
+                val bodyJson = JSONObject()
+                    .put("email", email)
+                    .put("password", password)
+                    .toString()
+                val request = Request.Builder()
+                    .url("${cfg.url}/auth/v1/token?grant_type=password")
+                    .addHeader("apikey", cfg.anonKey)
+                    .addHeader("Content-Type", "application/json")
+                    .post(bodyJson.toRequestBody(jsonMediaType))
+                    .build()
+                val responseBody = executeString(request)
+                parseSessionResponse(responseBody, PhoneAuthManager.maskEmail(email))
             }
         }
 
@@ -235,7 +286,12 @@ class SupabaseClient(
         val userObj = obj.optJSONObject("user")
         val userId = userObj?.optString("id", "").orEmpty()
         val rawPhone = userObj?.optString("phone", "").orEmpty()
-        val masked = if (rawPhone.isNotBlank()) PhoneAuthManager.maskPhone(rawPhone) else fallbackPhoneMasked
+        val rawEmail = userObj?.optString("email", "").orEmpty()
+        val masked = when {
+            rawPhone.isNotBlank() -> PhoneAuthManager.maskPhone(rawPhone)
+            rawEmail.isNotBlank() -> PhoneAuthManager.maskEmail(rawEmail)
+            else -> fallbackPhoneMasked
+        }
         if (accessToken.isBlank() || userId.isBlank()) {
             throw IOException("Invalid auth response from Supabase.")
         }

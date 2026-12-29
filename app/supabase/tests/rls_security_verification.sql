@@ -31,6 +31,10 @@ RETURNING id AS private_wallet_a \gset
 
 SELECT code AS inv_code FROM public.create_family_invitation(:'fam_id', 'MEMBER', 24, TRUE) \gset
 
+-- Bind psql variables to transaction-local settings so DO $$ blocks can read them
+SELECT set_config('test.fam_id', :'fam_id', true);
+SELECT set_config('test.inv_code', :'inv_code', true);
+
 -- ---------------------------------------------------------------------------
 -- Session 2: User B joins family and attempts unauthorized access
 -- ---------------------------------------------------------------------------
@@ -42,8 +46,10 @@ SELECT public.accept_family_invitation(:'inv_code', 'User B');
 -- TEST 2: Re-using single-use invite MUST fail
 DO $$
 BEGIN
-    PERFORM public.accept_family_invitation(current_setting('test.inv_code', true), 'Replay');
+    PERFORM public.accept_family_invitation(current_setting('test.inv_code'), 'Replay');
+    RAISE EXCEPTION 'FAIL: Single-use invite replay was allowed';
 EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE 'FAIL:%' THEN RAISE; END IF;
     RAISE NOTICE 'PASS: Single-use invite replay blocked';
 END;
 $$;
@@ -63,9 +69,10 @@ $$;
 -- TEST 4: User B (MEMBER) cannot remove User A or grant permissions
 DO $$
 BEGIN
-    PERFORM public.remove_family_member(:'fam_id'::uuid, '11111111-1111-1111-1111-111111111111'::uuid);
+    PERFORM public.remove_family_member(current_setting('test.fam_id')::uuid, '11111111-1111-1111-1111-111111111111'::uuid);
     RAISE EXCEPTION 'FAIL: Member should not be able to remove Owner';
 EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE 'FAIL:%' THEN RAISE; END IF;
     RAISE NOTICE 'PASS: Unauthorized member removal blocked';
 END;
 $$;
