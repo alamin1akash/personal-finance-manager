@@ -4,8 +4,11 @@ import com.example.data.model.Account
 import com.example.data.model.AccountType
 import com.example.data.model.Category
 import com.example.data.model.CategoryType
+import com.example.data.model.PendingTransaction
+import com.example.data.model.PendingTxStatus
 import com.example.data.model.TransactionType
 import com.example.util.BankMessageParser
+import com.example.util.CustomSenderRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -142,5 +145,49 @@ class BankMessageParserTest {
 
         assertEquals(1L, BankMessageParser.suggestCategory(food, categories)?.id)
         assertEquals(3L, BankMessageParser.suggestCategory(salary, categories)?.id)
+    }
+
+    @Test
+    fun customSenderRule_matchesUnlistedBankAndWallet() {
+        val rules = listOf(CustomSenderRule(keyword = "Midland", label = "Midland Bank", walletId = 7L))
+        val accounts = listOf(
+            Account(id = 7, name = "Midland Salary", nameBn = "মিডল্যান্ড", type = AccountType.BANK)
+        )
+        assertTrue(BankMessageParser.isSupportedSource("com.android.mms", "Midland", "Debited Tk 500", rules))
+        val parsed = BankMessageParser.parse("Midland", "Your account debited Tk 500.00 today.", customRules = rules)
+        assertNotNull(parsed)
+        assertEquals("Midland Bank", parsed!!.sourceApp)
+        assertEquals(7L, BankMessageParser.matchWallet(parsed, accounts, rules)?.id)
+    }
+
+    @Test
+    fun normalizeMerchantKey_cleansAndIgnoresDigitsOnly() {
+        assertEquals("foodpanda bd", BankMessageParser.normalizeMerchantKey("Foodpanda.BD!"))
+        assertEquals("", BankMessageParser.normalizeMerchantKey("01712345678"))
+        assertEquals("", BankMessageParser.normalizeMerchantKey(" "))
+    }
+
+    @Test
+    fun findTransferPairCandidate_pairsOppositeDirectionSameAmountWithinWindow() {
+        val now = 1_000_000L
+        val dbblOut = PendingTransaction(
+            id = 1, sourceApp = "DBBL", senderTitle = "DBBL", type = TransactionType.EXPENSE,
+            amount = 5000.0, matchedAccountId = 1L, dedupKey = "k1", detectedAt = now
+        )
+        val bkashIn = PendingTransaction(
+            id = 2, sourceApp = "bKash", senderTitle = "bKash", type = TransactionType.INCOME,
+            amount = 5000.0, matchedAccountId = 2L, dedupKey = "k2", detectedAt = now + 90_000L
+        )
+        val unrelated = PendingTransaction(
+            id = 3, sourceApp = "Nagad", senderTitle = "Nagad", type = TransactionType.INCOME,
+            amount = 2000.0, matchedAccountId = 3L, dedupKey = "k3", detectedAt = now + 10_000L
+        )
+        val pair = BankMessageParser.findTransferPairCandidate(bkashIn, listOf(dbblOut, unrelated))
+        assertNotNull(pair)
+        assertEquals(1L, pair!!.id)
+
+        // Too far apart (>10 min) should NOT pair
+        val tooLate = bkashIn.copy(detectedAt = now + 900_000L)
+        assertNull(BankMessageParser.findTransferPairCandidate(tooLate, listOf(dbblOut)))
     }
 }

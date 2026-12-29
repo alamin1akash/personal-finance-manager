@@ -33,5 +33,8 @@ data class PendingTransaction(
     val confidence: Int = 80,
     val status: PendingTxStatus = PendingTxStatus.PENDING,
     val dedupKey: String,
-    val detectedAt: Long = System.currentTimeMillis()
+    val detectedAt: Long = System.currentTimeMillis(),
+    val merchantKey: String = "",
+    val postedTransactionId: Long? = null,
+    val feeTransactionId: Long? = null
 )

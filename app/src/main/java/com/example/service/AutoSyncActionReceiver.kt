@@ -30,24 +30,37 @@ class AutoSyncActionReceiver : BroadcastReceiver() {
                 val appContext = context.applicationContext
                 val db = AppDatabase.getDatabase(appContext, scope)
                 val dao = db.financeDao()
-                val repo = FinanceRepository(dao)
+                val repo = FinanceRepository(dao, db.ledgerDao(), db)
                 val pending = dao.getPendingById(pendingId)
 
-                if (pending != null && pending.status == PendingTxStatus.PENDING) {
+                if (pending != null) {
                     when (action) {
                         AutoSyncManager.ACTION_APPROVE -> {
                             val accId = pending.matchedAccountId
-                            if (accId != null) {
+                            if (pending.status == PendingTxStatus.PENDING && accId != null) {
+                                val feeCatId = dao.getAllCategoriesSnapshot().firstOrNull {
+                                    it.type == com.example.data.model.CategoryType.EXPENSE &&
+                                        (it.name.contains("other", ignoreCase = true) || it.name.contains("utilit", ignoreCase = true))
+                                }?.id
                                 repo.approvePendingTransaction(
                                     pending = pending,
                                     accountId = accId,
                                     categoryId = pending.suggestedCategoryId,
-                                    markAsAutoPosted = false
+                                    markAsAutoPosted = false,
+                                    recordFeeSeparately = AutoSyncManager.isSeparateFeeEnabled(appContext),
+                                    feeCategoryId = feeCatId
                                 )
                             }
                         }
                         AutoSyncManager.ACTION_DISMISS -> {
-                            dao.updatePendingTransaction(pending.copy(status = PendingTxStatus.DISMISSED))
+                            if (pending.status == PendingTxStatus.PENDING) {
+                                dao.updatePendingTransaction(pending.copy(status = PendingTxStatus.DISMISSED))
+                            }
+                        }
+                        AutoSyncManager.ACTION_UNDO -> {
+                            if (pending.status == PendingTxStatus.AUTO_POSTED || pending.status == PendingTxStatus.APPROVED) {
+                                repo.undoPostedPendingTransaction(pending)
+                            }
                         }
                     }
                 }

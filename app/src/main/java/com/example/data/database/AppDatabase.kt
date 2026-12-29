@@ -7,16 +7,26 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.dao.FinanceDao
+import com.example.data.dao.LedgerDao
 import com.example.data.model.Account
 import com.example.data.model.AccountType
+import com.example.data.model.AllowanceRequest
 import com.example.data.model.Budget
 import com.example.data.model.Category
 import com.example.data.model.CategoryType
+import com.example.data.model.FamilyGroup
+import com.example.data.model.FamilyMember
+import com.example.data.model.JournalEntry
+import com.example.data.model.JournalLine
 import com.example.data.model.Loan
 import com.example.data.model.LoanPayment
 import com.example.data.model.PendingTransaction
 import com.example.data.model.SavingsGoal
+import com.example.data.model.SharedWalletPermission
+import com.example.data.model.SubCategory
+import com.example.data.model.SyncOutboxItem
 import com.example.data.model.Transaction
+import com.example.data.model.TransactionRevision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,14 +40,24 @@ import kotlinx.coroutines.launch
         LoanPayment::class,
         Budget::class,
         SavingsGoal::class,
-        PendingTransaction::class
+        PendingTransaction::class,
+        JournalEntry::class,
+        JournalLine::class,
+        TransactionRevision::class,
+        SubCategory::class,
+        SyncOutboxItem::class,
+        FamilyGroup::class,
+        FamilyMember::class,
+        SharedWalletPermission::class,
+        AllowanceRequest::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun financeDao(): FinanceDao
+    abstract fun ledgerDao(): LedgerDao
 
     companion object {
         @Volatile
@@ -93,6 +113,191 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pending_transactions ADD COLUMN merchantKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE pending_transactions ADD COLUMN postedTransactionId INTEGER")
+                db.execSQL("ALTER TABLE pending_transactions ADD COLUMN feeTransactionId INTEGER")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `journal_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `entryType` TEXT NOT NULL,
+                        `referenceType` TEXT NOT NULL,
+                        `referenceId` INTEGER NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `date` INTEGER NOT NULL,
+                        `reversalOfEntryId` INTEGER,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_journal_entries_referenceType_referenceId` ON `journal_entries` (`referenceType`, `referenceId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_journal_entries_date` ON `journal_entries` (`date`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `journal_lines` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `journalEntryId` INTEGER NOT NULL,
+                        `ledgerAccountCode` TEXT NOT NULL,
+                        `walletAccountId` INTEGER,
+                        `debitPoysha` INTEGER NOT NULL,
+                        `creditPoysha` INTEGER NOT NULL,
+                        `memo` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_journal_lines_journalEntryId` ON `journal_lines` (`journalEntryId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_journal_lines_ledgerAccountCode` ON `journal_lines` (`ledgerAccountCode`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_journal_lines_walletAccountId` ON `journal_lines` (`walletAccountId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `transaction_revisions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `transactionId` INTEGER NOT NULL,
+                        `action` TEXT NOT NULL,
+                        `previousType` TEXT NOT NULL,
+                        `previousAmountPoysha` INTEGER NOT NULL,
+                        `previousAccountId` INTEGER NOT NULL,
+                        `previousToAccountId` INTEGER,
+                        `previousCategoryId` INTEGER,
+                        `previousNote` TEXT NOT NULL,
+                        `newAmountPoysha` INTEGER,
+                        `newNote` TEXT,
+                        `journalReversalEntryId` INTEGER,
+                        `reason` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_transaction_revisions_transactionId` ON `transaction_revisions` (`transactionId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `subcategories` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `categoryId` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `nameBn` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_subcategories_categoryId` ON `subcategories` (`categoryId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_outbox` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `entityId` INTEGER NOT NULL,
+                        `operation` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `syncStatus` TEXT NOT NULL,
+                        `retryCount` INTEGER NOT NULL,
+                        `lastError` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sync_outbox_syncStatus` ON `sync_outbox` (`syncStatus`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sync_outbox_entityType_entityId` ON `sync_outbox` (`entityType`, `entityId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `family_groups` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `remoteId` TEXT,
+                        `name` TEXT NOT NULL,
+                        `inviteCode` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `family_members` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `familyGroupId` INTEGER NOT NULL,
+                        `remoteUserId` TEXT,
+                        `displayName` TEXT NOT NULL,
+                        `phoneMasked` TEXT NOT NULL,
+                        `role` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `joinedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_family_members_familyGroupId` ON `family_members` (`familyGroupId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `shared_wallet_permissions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `walletAccountId` INTEGER NOT NULL,
+                        `memberId` INTEGER NOT NULL,
+                        `accessLevel` TEXT NOT NULL,
+                        `monthlyAllowanceLimitPoysha` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_shared_wallet_permissions_walletAccountId` ON `shared_wallet_permissions` (`walletAccountId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_shared_wallet_permissions_memberId` ON `shared_wallet_permissions` (`memberId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `allowance_requests` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `familyGroupId` INTEGER NOT NULL,
+                        `fromMemberId` INTEGER NOT NULL,
+                        `toMemberId` INTEGER NOT NULL,
+                        `amountPoysha` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `resolvedAt` INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_allowance_requests_familyGroupId` ON `allowance_requests` (`familyGroupId`)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -100,7 +305,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "personal_finance_manager.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .addCallback(DatabaseCallback(scope))
                     .build()

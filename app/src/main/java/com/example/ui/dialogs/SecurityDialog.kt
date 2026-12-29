@@ -19,9 +19,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -31,15 +34,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +68,7 @@ fun SecurityDialog(
     isBiometricEnabled: Boolean,
     onBiometricToggled: (Boolean) -> Unit,
     onLockNow: () -> Unit,
+    onOpenBackupRestore: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -71,6 +78,11 @@ fun SecurityDialog(
 
     val capability = remember { BiometricAuthManager.checkCapability(context) }
     var currentEnabled by remember { mutableStateOf(isBiometricEnabled) }
+    var pinConfigured by remember { mutableStateOf(BiometricAuthManager.isPinEnabled(context)) }
+    var showSetPinDialog by remember { mutableStateOf(false) }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var pinDialogError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -328,6 +340,57 @@ fun SecurityDialog(
                         )
                     }
 
+                    // PIN Lock Setup / Change
+                    OutlinedButton(
+                        onClick = { showSetPinDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("manage_pin_lock_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Key,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (pinConfigured) {
+                                if (isBn) "পিন লক পরিবর্তন / বন্ধ করুন" else "Change / Remove PIN Lock"
+                            } else {
+                                if (isBn) "পিন লক সেট করুন (৪–৮ ডিজিট)" else "Set App PIN Lock (4–8 digits)"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // Encrypted Backup & Restore Button
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenBackupRestore()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_backup_restore_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Storage,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isBn) "এনক্রিপ্টেড ব্যাকআপ ও রিস্টোর" else "Encrypted Backup & Restore",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
                     // Lock App Now Button
                     Button(
                         onClick = {
@@ -354,7 +417,120 @@ fun SecurityDialog(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = if (isBn) "ফাইন্যান্স ম্যানেজার • ১০০% অফলাইন ও সুরক্ষিত • BDT ৳"
+                    else "Finance Manager • 100% Offline & Secure • BDT ৳",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
             }
         }
+    }
+
+    if (showSetPinDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showSetPinDialog = false
+                newPin = ""
+                confirmPin = ""
+                pinDialogError = null
+            },
+            title = { Text(if (isBn) "অ্যাপ পিন লক" else "App PIN Lock") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = {
+                            if (it.length <= 8 && it.all { ch -> ch.isDigit() }) newPin = it
+                            pinDialogError = null
+                        },
+                        label = { Text(if (isBn) "নতুন পিন (৪–৮ ডিজিট)" else "New PIN (4–8 digits)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("setup_pin_input")
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = {
+                            if (it.length <= 8 && it.all { ch -> ch.isDigit() }) confirmPin = it
+                            pinDialogError = null
+                        },
+                        label = { Text(if (isBn) "পিন নিশ্চিত করুন" else "Confirm PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        isError = pinDialogError != null,
+                        supportingText = pinDialogError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+                        modifier = Modifier.fillMaxWidth().testTag("setup_pin_confirm_input")
+                    )
+                    if (pinConfigured) {
+                        TextButton(
+                            onClick = {
+                                BiometricAuthManager.clearPin(context)
+                                pinConfigured = false
+                                showSetPinDialog = false
+                                newPin = ""
+                                confirmPin = ""
+                                Toast.makeText(
+                                    context,
+                                    if (isBn) "পিন লক বন্ধ করা হয়েছে" else "PIN lock removed",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        ) {
+                            Text(
+                                if (isBn) "পিন লক মুছে ফেলুন" else "Remove Existing PIN",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            newPin.length < 4 -> {
+                                pinDialogError = if (isBn) "কমপক্ষে ৪ ডিজিট দিন" else "Enter at least 4 digits"
+                            }
+                            newPin != confirmPin -> {
+                                pinDialogError = if (isBn) "পিন মিলছে না" else "PINs do not match"
+                            }
+                            else -> {
+                                BiometricAuthManager.setPin(context, newPin)
+                                pinConfigured = true
+                                showSetPinDialog = false
+                                newPin = ""
+                                confirmPin = ""
+                                Toast.makeText(
+                                    context,
+                                    if (isBn) "পিন লক সংরক্ষিত হয়েছে" else "PIN lock saved securely",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("save_pin_button")
+                ) {
+                    Text(Strings.save(language))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showSetPinDialog = false
+                        newPin = ""
+                        confirmPin = ""
+                        pinDialogError = null
+                    }
+                ) {
+                    Text(Strings.cancel(language))
+                }
+            }
+        )
     }
 }

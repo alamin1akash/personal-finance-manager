@@ -169,7 +169,7 @@ fun BiometricLockScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isBn) "টাকা ট্র্যাকার নিরাপত্তা" else "TakaTracker Security",
+                        text = if (isBn) "ফাইন্যান্স ম্যানেজার নিরাপত্তা" else "Finance Manager Security",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -360,20 +360,24 @@ fun BiometricLockScreen(
             text = {
                 Column {
                     Text(
-                        text = if (isBn)
-                            "আপনার ৪-ডিজিট ব্যাকআপ পিন কোডটি প্রবেশ করান (ডিফল্ট: 1234):"
-                        else
-                            "Enter your 4-digit backup PIN (default: 1234):",
+                        text = if (BiometricAuthManager.isPinEnabled(context)) {
+                            if (isBn) "আপনার সংরক্ষিত পিন কোডটি প্রবেশ করান:"
+                            else "Enter your configured PIN code:"
+                        } else {
+                            if (isBn) "এখনও কোনো পিন সেট করা হয়নি। বায়োমেট্রিক দিয়ে আনলক করে সেটিংস থেকে পিন সেট করুন।"
+                            else "No PIN is configured yet. Unlock with biometrics and set a PIN in Security settings."
+                        },
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = pinInput,
                         onValueChange = {
-                            if (it.length <= 8) pinInput = it
+                            if (it.length <= 8 && it.all { ch -> ch.isDigit() }) pinInput = it
                             pinError = null
                         },
                         label = { Text("PIN") },
+                        enabled = BiometricAuthManager.isPinEnabled(context),
                         isError = pinError != null,
                         supportingText = pinError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
                         singleLine = true,
@@ -387,15 +391,33 @@ fun BiometricLockScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        // Accept "1234" as universal backup PIN or any 4+ digit entry
-                        if (pinInput == "1234" || pinInput.length >= 4) {
-                            showBackupPinDialog = false
-                            pinInput = ""
-                            onUnlocked()
-                        } else {
-                            pinError = if (isBn) "ভুল পিন কোড (ডিফল্ট: 1234)" else "Invalid PIN (default: 1234)"
+                        when (val result = BiometricAuthManager.verifyPin(context, pinInput)) {
+                            is com.example.util.PinVerifyResult.Success -> {
+                                showBackupPinDialog = false
+                                pinInput = ""
+                                pinError = null
+                                onUnlocked()
+                            }
+                            is com.example.util.PinVerifyResult.Invalid -> {
+                                pinError = if (isBn) {
+                                    "ভুল পিন কোড (বাকি চেষ্টা: ${result.remainingAttempts})"
+                                } else {
+                                    "Invalid PIN (${result.remainingAttempts} attempts left)"
+                                }
+                            }
+                            is com.example.util.PinVerifyResult.LockedOut -> {
+                                pinError = if (isBn) {
+                                    "অনেকবার ভুল চেষ্টা। ${result.remainingSeconds} সেকেন্ড পর চেষ্টা করুন।"
+                                } else {
+                                    "Too many attempts. Try again in ${result.remainingSeconds}s."
+                                }
+                            }
+                            is com.example.util.PinVerifyResult.NotConfigured -> {
+                                pinError = if (isBn) "কোনো পিন সেট করা নেই" else "No PIN configured"
+                            }
                         }
                     },
+                    enabled = BiometricAuthManager.isPinEnabled(context),
                     modifier = Modifier.testTag("submit_pin_button")
                 ) {
                     Text(Strings.apply(language))

@@ -4,9 +4,11 @@ import com.example.data.model.Account
 import com.example.data.model.AccountType
 import com.example.data.model.Category
 import com.example.data.model.CategoryType
+import com.example.data.model.PendingTransaction
 import com.example.data.model.TransactionType
 import java.security.MessageDigest
 import java.util.Locale
+import kotlin.math.abs
 
 data class ParsedBankMessage(
     val sourceApp: String,
@@ -171,9 +173,17 @@ object BankMessageParser {
         Regex("""(?:at|to|from)\s+([A-Za-z0-9][A-Za-z0-9\s.&'\-]{1,28}?)(?=\s+(?:on|at|trx|txn|ref|fee|bal|avl|dated|via|for|using|\d{2}[-/])|[.,;\n]|$)""", RegexOption.IGNORE_CASE)
     )
 
-    fun isSupportedSource(packageName: String, senderTitle: String, bodyText: String): Boolean {
+    fun isSupportedSource(
+        packageName: String,
+        senderTitle: String,
+        bodyText: String,
+        customRules: List<CustomSenderRule> = emptyList()
+    ): Boolean {
         if (packageName in KNOWN_BANK_PACKAGES) return true
         val combined = "$senderTitle $bodyText".lowercase(Locale.US)
+        if (customRules.any { rule -> combined.contains(rule.keyword.lowercase(Locale.US)) }) {
+            return true
+        }
         if (packageName in SMS_APP_PACKAGES) {
             return SENDER_BRAND_MAP.any { (key, _) -> combined.contains(key) }
         }
@@ -185,7 +195,8 @@ object BankMessageParser {
         senderTitle: String,
         bodyText: String,
         packageName: String = "",
-        timestamp: Long = System.currentTimeMillis()
+        timestamp: Long = System.currentTimeMillis(),
+        customRules: List<CustomSenderRule> = emptyList()
     ): ParsedBankMessage? {
         val rawCombined = "$senderTitle\n$bodyText".trim()
         if (rawCombined.length < 8) return null
@@ -205,8 +216,14 @@ object BankMessageParser {
             return null
         }
 
-        // 2. Detect source brand (bKash, Nagad, DBBL, City Bank, etc.)
-        val sourceApp = detectSourceBrand(packageName, normalizedTitle, normalizedText)
+        // 2. Detect source brand (custom rule -> known app -> BD brand map)
+        val matchedCustomRule = customRules.firstOrNull { rule ->
+            lowerCombined.contains(rule.keyword.lowercase(Locale.US))
+        }
+        val detectedBrand = detectSourceBrand(packageName, normalizedTitle, normalizedText)
+        val sourceApp = if (detectedBrand == "Bank/SMS" && matchedCustomRule != null) {
+            matchedCustomRule.label
+        } else detectedBrand
 
         // 3. Detect transaction type (Transfer vs Income vs Expense)
         val type = detectTransactionType(lowerCombined, sourceApp) ?: return null
@@ -272,8 +289,22 @@ object BankMessageParser {
      * 3. Account name match against source brand
      * 4. AccountType match (only if unambiguous or single matching account)
      */
-    fun matchWallet(parsed: ParsedBankMessage, accounts: List<Account>): Account? {
+    fun matchWallet(
+        parsed: ParsedBankMessage,
+        accounts: List<Account>,
+        customRules: List<CustomSenderRule> = emptyList()
+    ): Account? {
         if (accounts.isEmpty()) return null
+
+        val haystack = "${parsed.sourceApp} ${parsed.senderTitle} ${parsed.snippet}".lowercase(Locale.US)
+
+        // 0. Exact user custom rule mapped to a wallet
+        val ruleWalletId = customRules.firstOrNull { rule ->
+            rule.walletId != null && haystack.contains(rule.keyword.lowercase(Locale.US))
+        }?.walletId
+        if (ruleWalletId != null) {
+            accounts.firstOrNull { it.id == ruleWalletId }?.let { return it }
+        }
 
         // 1. Exact last4 digits match
         if (parsed.accountLast4.isNotBlank()) {
@@ -285,8 +316,6 @@ object BankMessageParser {
             }
             if (byLast4 != null) return byLast4
         }
-
-        val haystack = "${parsed.sourceApp} ${parsed.senderTitle} ${parsed.snippet}".lowercase(Locale.US)
 
         // 2. User-configured sender keywords match
         val byKeyword = accounts.firstOrNull { acc ->
@@ -339,6 +368,45 @@ object BankMessageParser {
         }
         return candidates.firstOrNull { it.name.lowercase(Locale.US).contains("other") }
             ?: candidates.firstOrNull()
+    }
+
+    /**
+     * Normalizes a merchant/party name into a stable key for on-device category learning.
+     */
+    fun normalizeMerchantKey(merchantOrParty: String): String {
+        val cleaned = merchantOrParty
+            .lowercase(Locale.US)
+            .replace(Regex("""[^a-z0-9\u0980-\u09ff\s]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        if (cleaned.length < 2 || cleaned.all { it.isDigit() }) return ""
+        return cleaned.take(32)
+    }
+
+    /**
+     * Finds a matching pending alert in the opposite direction with the exact same amount
+     * within a short window so Bank -> bKash moves are paired as a single TRANSFER.
+     */
+    fun findTransferPairCandidate(
+        incoming: PendingTransaction,
+        existingPending: List<PendingTransaction>,
+        windowMs: Long = 600_000L
+    ): PendingTransaction? {
+        if (incoming.type == TransactionType.TRANSFER) return null
+        val inAcc = incoming.matchedAccountId ?: return null
+        val oppositeType = if (incoming.type == TransactionType.EXPENSE) {
+            TransactionType.INCOME
+        } else {
+            TransactionType.EXPENSE
+        }
+        return existingPending.firstOrNull { candidate ->
+            candidate.id != incoming.id &&
+                candidate.type == oppositeType &&
+                candidate.matchedAccountId != null &&
+                candidate.matchedAccountId != inAcc &&
+                abs(candidate.amount - incoming.amount) < 0.01 &&
+                abs(candidate.detectedAt - incoming.detectedAt) <= windowMs
+        }
     }
 
     private fun detectSourceBrand(packageName: String, title: String, body: String): String {

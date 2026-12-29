@@ -198,6 +198,60 @@ interface FinanceDao {
     @Delete
     suspend fun deletePendingTransaction(pending: com.example.data.model.PendingTransaction)
 
+    @Query("SELECT * FROM pending_transactions WHERE status = 'PENDING' ORDER BY detectedAt DESC, id DESC")
+    suspend fun getPendingTransactionsSnapshot(): List<com.example.data.model.PendingTransaction>
+
+    @Query("SELECT * FROM pending_transactions ORDER BY detectedAt DESC, id DESC")
+    suspend fun getAllPendingTransactionsSnapshot(): List<com.example.data.model.PendingTransaction>
+
+    @Query("SELECT * FROM budgets")
+    suspend fun getAllBudgetsSnapshot(): List<Budget>
+
+    @Query("SELECT * FROM savings_goals")
+    suspend fun getAllSavingsGoalsSnapshot(): List<SavingsGoal>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransactions(transactions: List<Transaction>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLoans(loans: List<Loan>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLoanPayments(payments: List<LoanPayment>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBudgets(budgets: List<Budget>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsGoals(goals: List<SavingsGoal>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPendingTransactions(items: List<com.example.data.model.PendingTransaction>)
+
     @Query("DELETE FROM pending_transactions WHERE status != 'PENDING'")
     suspend fun clearProcessedPendingTransactions()
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAllTransactions()
+
+    @Query("DELETE FROM loan_payments")
+    suspend fun deleteAllLoanPayments()
+
+    @Query("DELETE FROM loans")
+    suspend fun deleteAllLoans()
+
+    @Query("DELETE FROM budgets")
+    suspend fun deleteAllBudgets()
+
+    @Query("DELETE FROM savings_goals")
+    suspend fun deleteAllSavingsGoals()
+
+    @Query("DELETE FROM pending_transactions")
+    suspend fun deleteAllPendingTransactions()
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAllCategories()
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAllAccounts()
 }

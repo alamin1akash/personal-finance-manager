@@ -19,8 +19,13 @@ import com.example.data.model.SavingsGoal
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionDetail
 import com.example.data.model.TransactionType
+import com.example.data.model.JournalEntry
+import com.example.data.model.TransactionRevision
+import com.example.data.repository.FinanceBackupSnapshot
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.TransactionOperationResult
+import com.example.domain.LedgerEngine
+import com.example.domain.Money
 import com.example.util.AppLanguage
 import com.example.util.AutoSyncManager
 import com.example.util.BankMessageParser
@@ -42,7 +47,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         val database = AppDatabase.getDatabase(application, viewModelScope)
-        repository = FinanceRepository(database.financeDao())
+        repository = FinanceRepository(
+            dao = database.financeDao(),
+            ledgerDao = database.ledgerDao(),
+            database = database
+        )
         // Prepopulate if first launch
         viewModelScope.launch {
             AppDatabase.prepopulateDatabase(database.financeDao())
@@ -92,142 +101,124 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     val pendingCount: StateFlow<Int> = repository.pendingCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    // Map of account balances: calculated accurately preventing double counts
-    val accountBalances: StateFlow<Map<Long, Double>> = combine(
+    val journalEntries: StateFlow<List<JournalEntry>> = repository.allJournalEntries
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val transactionRevisions: StateFlow<List<TransactionRevision>> = repository.allRevisions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pendingOutboxCount: StateFlow<Int> = repository.pendingOutboxCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    // Exact poysha wallet balances (converted to BDT Double strictly at the UI boundary)
+    val accountBalancesPoysha: StateFlow<Map<Long, Long>> = combine(
         allAccounts,
         allTransactions,
         allLoans,
         allLoanPayments
     ) { accounts, transactions, loans, payments ->
-        val balances = mutableMapOf<Long, Double>()
-        for (acc in accounts) {
-            balances[acc.id] = acc.initialBalance
-        }
-
-        for (tx in transactions) {
-            when (tx.type) {
-                TransactionType.INCOME -> {
-                    val curr = balances[tx.accountId] ?: 0.0
-                    balances[tx.accountId] = curr + tx.amount
-                }
-                TransactionType.EXPENSE -> {
-                    val curr = balances[tx.accountId] ?: 0.0
-                    balances[tx.accountId] = curr - tx.amount
-                }
-                TransactionType.TRANSFER -> {
-                    // Outgoing from accountId
-                    val fromCurr = balances[tx.accountId] ?: 0.0
-                    balances[tx.accountId] = fromCurr - tx.amount
-                    // Incoming to toAccountId
-                    tx.toAccountId?.let { toId ->
-                        val toCurr = balances[toId] ?: 0.0
-                        balances[toId] = toCurr + tx.amount
-                    }
-                }
-            }
-        }
-
-        // Loans initial impact on account
-        for (loan in loans) {
-            val curr = balances[loan.accountId] ?: 0.0
-            if (loan.type == LoanType.LENT) {
-                // User gave money to someone: decreases balance
-                balances[loan.accountId] = curr - loan.principalAmount
-            } else {
-                // User borrowed money: increases liquid balance
-                balances[loan.accountId] = curr + loan.principalAmount
-            }
-        }
-
-        // Loan repayments and collections
-        val loanMap = loans.associateBy { it.id }
-        for (pmt in payments) {
-            val loan = loanMap[pmt.loanId]
-            if (loan != null) {
-                val curr = balances[pmt.accountId] ?: 0.0
-                if (loan.type == LoanType.LENT) {
-                    // Collecting lent money back: cash enters user account
-                    balances[pmt.accountId] = curr + pmt.amount
-                } else {
-                    // Repaying borrowed money: cash leaves user account
-                    balances[pmt.accountId] = curr - pmt.amount
-                }
-            }
-        }
-
-        balances
+        LedgerEngine.calculateWalletBalancesPoysha(accounts, transactions, loans, payments)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    // Total Liquid Balance across accounts
-    val totalLiquidBalance: StateFlow<Double> = accountBalances
+    val accountBalances: StateFlow<Map<Long, Double>> = accountBalancesPoysha
+        .combine(allAccounts) { poyshaMap, accounts ->
+            accounts.associate { acc -> acc.id to Money.fromPoysha(poyshaMap[acc.id] ?: 0L) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    // Total Liquid Balance across accounts (summed strictly in poysha)
+    val totalLiquidBalance: StateFlow<Double> = accountBalancesPoysha
         .combine(allAccounts) { balances, accounts ->
-            accounts.sumOf { balances[it.id] ?: 0.0 }
+            val totalPoysha = accounts.fold(0L) { acc, wallet ->
+                Money.add(acc, balances[wallet.id] ?: 0L)
+            }
+            Money.fromPoysha(totalPoysha)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
     // Current month identifier e.g. "2026-10"
     val currentMonthYear: String
         get() = SimpleDateFormat("yyyy-MM", Locale.US).format(System.currentTimeMillis())
 
-    // Month summary statistics: Excludes Transfers & Excludes Loan Principal (Prevents Double Counting!)
+    // Month summary statistics: Exact poysha math, excludes Transfers & Loan Principal
     val monthlyStats: StateFlow<MonthlySummary> = allTransactions
         .combine(allBudgets) { transactions, _ ->
             val cal = Calendar.getInstance()
             val currentYear = cal.get(Calendar.YEAR)
             val currentMonth = cal.get(Calendar.MONTH)
 
-            var income = 0.0
-            var expense = 0.0
-
-            for (tx in transactions) {
-                cal.timeInMillis = tx.date
-                if (cal.get(Calendar.YEAR) == currentYear && cal.get(Calendar.MONTH) == currentMonth) {
-                    when (tx.type) {
-                        TransactionType.INCOME -> income += tx.amount
-                        TransactionType.EXPENSE -> expense += tx.amount
-                        TransactionType.TRANSFER -> {
-                            // STRICTLY EXCLUDED from income/expense to prevent double counting
-                        }
-                    }
-                }
+            val monthStartCal = Calendar.getInstance().apply {
+                set(Calendar.YEAR, currentYear)
+                set(Calendar.MONTH, currentMonth)
+                set(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
             }
+            val monthEndCal = Calendar.getInstance().apply {
+                timeInMillis = monthStartCal.timeInMillis
+                add(Calendar.MONTH, 1)
+                add(Calendar.MILLISECOND, -1)
+            }
+
+            val totals = LedgerEngine.calculatePeriodTotalsPoysha(
+                transactions = transactions,
+                startMs = monthStartCal.timeInMillis,
+                endMs = monthEndCal.timeInMillis
+            )
             MonthlySummary(
-                income = income,
-                expense = expense,
-                netSavings = income - expense
+                income = Money.fromPoysha(totals.incomePoysha),
+                expense = Money.fromPoysha(totals.expensePoysha),
+                netSavings = Money.fromPoysha(totals.netSavingsPoysha)
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MonthlySummary())
 
-    // Loan metrics and Net Worth
+    // Loan metrics and Net Worth (computed strictly in poysha)
     val loanSummary: StateFlow<LoanMetrics> = combine(
         allLoans,
-        totalLiquidBalance
-    ) { loans, liquid ->
-        var totalLentRemaining = 0.0
-        var totalBorrowedRemaining = 0.0
-        var totalLentOriginal = 0.0
-        var totalBorrowedOriginal = 0.0
+        allLoanPayments,
+        accountBalancesPoysha,
+        allAccounts
+    ) { loans, payments, balancesPoysha, accounts ->
+        val liquidPoysha = accounts.fold(0L) { acc, wallet ->
+            Money.add(acc, balancesPoysha[wallet.id] ?: 0L)
+        }
+        var lentRemainingPoysha = 0L
+        var borrowedRemainingPoysha = 0L
+        var lentOriginalPoysha = 0L
+        var borrowedOriginalPoysha = 0L
         for (loan in loans) {
+            val principalPoysha = Money.toPoysha(loan.principalAmount)
+            val remainingPoysha = LedgerEngine.calculateLoanRemainingPoysha(loan, payments)
             if (loan.type == LoanType.LENT) {
-                totalLentOriginal += loan.principalAmount
+                lentOriginalPoysha = Money.add(lentOriginalPoysha, principalPoysha)
                 if (loan.status == LoanStatus.ACTIVE) {
-                    totalLentRemaining += loan.remainingAmount
+                    lentRemainingPoysha = Money.add(lentRemainingPoysha, remainingPoysha)
                 }
             } else {
-                totalBorrowedOriginal += loan.principalAmount
+                borrowedOriginalPoysha = Money.add(borrowedOriginalPoysha, principalPoysha)
                 if (loan.status == LoanStatus.ACTIVE) {
-                    totalBorrowedRemaining += loan.remainingAmount
+                    borrowedRemainingPoysha = Money.add(borrowedRemainingPoysha, remainingPoysha)
                 }
             }
         }
-        val netWorth = liquid + totalLentRemaining - totalBorrowedRemaining
+        val netWorthPoysha = Money.subtract(
+            Money.add(liquidPoysha, lentRemainingPoysha),
+            borrowedRemainingPoysha
+        )
         LoanMetrics(
-            totalLentRemaining = totalLentRemaining,
-            totalBorrowedRemaining = totalBorrowedRemaining,
-            totalLentOriginal = totalLentOriginal,
-            totalBorrowedOriginal = totalBorrowedOriginal,
-            netWorth = netWorth
+            totalLentRemaining = Money.fromPoysha(lentRemainingPoysha),
+            totalBorrowedRemaining = Money.fromPoysha(borrowedRemainingPoysha),
+            totalLentOriginal = Money.fromPoysha(lentOriginalPoysha),
+            totalBorrowedOriginal = Money.fromPoysha(borrowedOriginalPoysha),
+            netWorth = Money.fromPoysha(netWorthPoysha)
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LoanMetrics())
+
+    suspend fun getBackupSnapshot(): FinanceBackupSnapshot = repository.createBackupSnapshot()
+
+    suspend fun restoreBackupSnapshot(snapshot: FinanceBackupSnapshot) {
+        repository.restoreFromBackupSnapshot(snapshot)
+    }
 
     // Detailed transactions combining account & category data
     val transactionDetails: StateFlow<List<TransactionDetail>> = combine(
@@ -474,6 +465,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     // ---- Auto-Sync (SMS / Bank Notification) Actions ----
 
+    private fun resolveFeeCategoryId(): Long? = allCategories.value.firstOrNull {
+        it.type == CategoryType.EXPENSE &&
+            (it.name.contains("other", ignoreCase = true) || it.name.contains("utilit", ignoreCase = true))
+    }?.id
+
     fun approvePendingTransaction(
         pending: PendingTransaction,
         accountId: Long,
@@ -483,16 +479,22 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         onResult: (TransactionOperationResult) -> Unit = {}
     ) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val res = repository.approvePendingTransaction(
                 pending = pending,
                 accountId = accountId,
                 categoryId = categoryId,
                 toAccountId = toAccountId,
                 markAsAutoPosted = false,
-                bypassBalanceCheck = bypassBalanceCheck
+                bypassBalanceCheck = bypassBalanceCheck,
+                recordFeeSeparately = AutoSyncManager.isSeparateFeeEnabled(app),
+                feeCategoryId = resolveFeeCategoryId()
             )
             if (res is TransactionOperationResult.Success) {
-                AutoSyncManager.cancelNotification(getApplication(), pending.id)
+                if (pending.merchantKey.isNotBlank() && categoryId != null && pending.type != TransactionType.TRANSFER) {
+                    AutoSyncManager.learnMerchantCategory(app, pending.merchantKey, categoryId)
+                }
+                AutoSyncManager.cancelNotification(app, pending.id)
             }
             onResult(res)
         }
@@ -505,11 +507,34 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         onResult: (TransactionOperationResult) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val res = repository.reconcileBalanceAndApprove(pending, accountId, categoryId)
+            val app = getApplication<Application>()
+            val res = repository.reconcileBalanceAndApprove(
+                pending = pending,
+                accountId = accountId,
+                categoryId = categoryId,
+                recordFeeSeparately = AutoSyncManager.isSeparateFeeEnabled(app),
+                feeCategoryId = resolveFeeCategoryId()
+            )
             if (res is TransactionOperationResult.Success) {
-                AutoSyncManager.cancelNotification(getApplication(), pending.id)
+                if (pending.merchantKey.isNotBlank() && categoryId != null && pending.type != TransactionType.TRANSFER) {
+                    AutoSyncManager.learnMerchantCategory(app, pending.merchantKey, categoryId)
+                }
+                AutoSyncManager.cancelNotification(app, pending.id)
             }
             onResult(res)
+        }
+    }
+
+    fun undoPendingTransaction(
+        pending: PendingTransaction,
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val undone = repository.undoPostedPendingTransaction(pending)
+            if (undone) {
+                AutoSyncManager.cancelNotification(getApplication(), pending.id)
+            }
+            onDone(undone)
         }
     }
 
@@ -528,6 +553,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     fun approveAllMatchedPending(onDone: (approved: Int, skipped: Int) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
+            val separateFee = AutoSyncManager.isSeparateFeeEnabled(app)
+            val feeCatId = resolveFeeCategoryId()
             var approved = 0
             var skipped = 0
             val items = pendingTransactions.value
@@ -543,10 +571,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     categoryId = item.suggestedCategoryId,
                     toAccountId = item.matchedToAccountId,
                     markAsAutoPosted = false,
-                    bypassBalanceCheck = false
+                    bypassBalanceCheck = false,
+                    recordFeeSeparately = separateFee,
+                    feeCategoryId = feeCatId
                 )
                 if (res is TransactionOperationResult.Success) {
-                    AutoSyncManager.cancelNotification(getApplication(), item.id)
+                    if (item.merchantKey.isNotBlank() && item.suggestedCategoryId != null && item.type != TransactionType.TRANSFER) {
+                        AutoSyncManager.learnMerchantCategory(app, item.merchantKey, item.suggestedCategoryId)
+                    }
+                    AutoSyncManager.cancelNotification(app, item.id)
                     approved++
                 } else {
                     skipped++
@@ -562,10 +595,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         onResult: (MessageIngestResult) -> Unit
     ) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
+            val customRules = AutoSyncManager.getCustomRules(app)
             val parsed = BankMessageParser.parse(
                 senderTitle = senderTitle.trim(),
                 bodyText = bodyText.trim(),
-                timestamp = System.currentTimeMillis()
+                timestamp = System.currentTimeMillis(),
+                customRules = customRules
             )
             if (parsed == null) {
                 onResult(MessageIngestResult.UnrecognizedOrBlocked)
@@ -578,8 +614,14 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
             val accounts = allAccounts.value
             val categories = allCategories.value
-            val matchedAcc = BankMessageParser.matchWallet(parsed, accounts)
-            val suggestedCat = BankMessageParser.suggestCategory(parsed, categories)
+            val matchedAcc = BankMessageParser.matchWallet(parsed, accounts, customRules)
+            val merchantKey = BankMessageParser.normalizeMerchantKey(parsed.merchantOrParty)
+            val learnedCatId = if (merchantKey.isNotBlank()) {
+                AutoSyncManager.getLearnedCategoryId(app, merchantKey)
+            } else null
+            val suggestedCat = learnedCatId
+                ?.let { id -> categories.firstOrNull { it.id == id } }
+                ?: BankMessageParser.suggestCategory(parsed, categories)
 
             val noteParts = mutableListOf<String>()
             if (parsed.merchantOrParty.isNotBlank()) noteParts.add(parsed.merchantOrParty)
@@ -603,21 +645,39 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 confidence = parsed.confidence,
                 status = PendingTxStatus.PENDING,
                 dedupKey = parsed.dedupKey,
-                detectedAt = System.currentTimeMillis()
+                detectedAt = System.currentTimeMillis(),
+                merchantKey = merchantKey
             )
             val id = repository.insertPendingTransaction(pending)
             if (id <= 0L) {
                 onResult(MessageIngestResult.Duplicate(parsed.trxId.ifBlank { parsed.sourceApp }))
-            } else {
-                AutoSyncManager.recordDetection(getApplication(), parsed.sourceApp)
-                onResult(MessageIngestResult.Added(pending.copy(id = id), matchedAcc?.name))
+                return@launch
             }
+
+            val savedPending = pending.copy(id = id)
+            AutoSyncManager.recordDetection(app, parsed.sourceApp)
+
+            // Auto-pair Bank <-> MFS transfers if enabled
+            if (AutoSyncManager.isAutoPairTransferEnabled(app)) {
+                val existing = repository.getPendingTransactionsSnapshot()
+                val pairCandidate = BankMessageParser.findTransferPairCandidate(savedPending, existing)
+                if (pairCandidate != null) {
+                    val outgoing = if (savedPending.type == TransactionType.EXPENSE) savedPending else pairCandidate
+                    val incoming = if (savedPending.type == TransactionType.INCOME) savedPending else pairCandidate
+                    val merged = repository.pairAsTransfer(outgoing, incoming)
+                    onResult(MessageIngestResult.PairedTransfer(merged))
+                    return@launch
+                }
+            }
+
+            onResult(MessageIngestResult.Added(savedPending, matchedAcc?.name))
         }
     }
 }
 
 sealed interface MessageIngestResult {
     data class Added(val pending: PendingTransaction, val matchedWalletName: String?) : MessageIngestResult
+    data class PairedTransfer(val pending: PendingTransaction) : MessageIngestResult
     data class Duplicate(val ref: String) : MessageIngestResult
     data object UnrecognizedOrBlocked : MessageIngestResult
 }

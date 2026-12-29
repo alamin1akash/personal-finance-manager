@@ -78,6 +78,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.dialogs.AutoSyncDialog
+import com.example.ui.dialogs.BackupRestoreDialog
 import com.example.ui.dialogs.SecurityDialog
 import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.BiometricLockScreen
@@ -141,9 +142,10 @@ fun MainApp(viewModel: FinanceViewModel) {
         mutableStateOf(BiometricAuthManager.isBiometricSecurityEnabled(context))
     }
     var isAppLocked by remember {
-        mutableStateOf(BiometricAuthManager.isBiometricSecurityEnabled(context))
+        mutableStateOf(BiometricAuthManager.isAppLockConfigured(context))
     }
     var showSecurityDialog by remember { mutableStateOf(false) }
+    var showBackupRestoreDialog by remember { mutableStateOf(false) }
     var showAutoSyncDialog by remember { mutableStateOf(false) }
     var isListenerGranted by remember {
         mutableStateOf(AutoSyncManager.isNotificationListenerEnabled(context))
@@ -153,7 +155,7 @@ fun MainApp(viewModel: FinanceViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, isBiometricEnabled) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && isBiometricEnabled) {
+            if (event == Lifecycle.Event.ON_STOP && BiometricAuthManager.isAppLockConfigured(context)) {
                 isAppLocked = true
             } else if (event == Lifecycle.Event.ON_RESUME) {
                 isListenerGranted = AutoSyncManager.isNotificationListenerEnabled(context)
@@ -648,7 +650,20 @@ fun MainApp(viewModel: FinanceViewModel) {
             onLockNow = {
                 isAppLocked = true
             },
+            onOpenBackupRestore = {
+                showBackupRestoreDialog = true
+            },
             onDismiss = { showSecurityDialog = false }
+        )
+    }
+
+    // Encrypted Local Backup & Restore Dialog
+    if (showBackupRestoreDialog) {
+        BackupRestoreDialog(
+            language = language,
+            onCreateSnapshot = { viewModel.getBackupSnapshot() },
+            onRestoreSnapshot = { snapshot -> viewModel.restoreBackupSnapshot(snapshot) },
+            onDismiss = { showBackupRestoreDialog = false }
         )
     }
 
@@ -679,6 +694,9 @@ fun MainApp(viewModel: FinanceViewModel) {
                     categoryId = categoryId,
                     onResult = onResult
                 )
+            },
+            onUndoPending = { pending, onDone ->
+                viewModel.undoPendingTransaction(pending, onDone)
             },
             onDismissPending = { pending -> viewModel.dismissPendingTransaction(pending) },
             onApproveAllMatched = { onDone -> viewModel.approveAllMatchedPending(onDone) },

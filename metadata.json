@@ -1,6 +1,6 @@
 {
-  "name": "Personal Finance Manager",
-  "description": "Comprehensive native Android personal finance manager with Room SQLite offline storage, BDT currency, Bengali & English language switching, Cash/Bank/bKash/Nagad accounts, income/expense tracking, transfers, loans/debts, budgets, savings goals, and CSV export.",
+  "name": "Finance Manager",
+  "description": "Offline-first Finance Manager with BDT currency, English & Bengali support, Cash/Bank/bKash/Nagad wallets, real-time notification auto-sync, biometric lock, invoices, loans, budgets, goals, and PDF/JPG/CSV reports.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

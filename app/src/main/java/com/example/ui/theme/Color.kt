@@ -15,6 +15,10 @@ val EmeraldDarkOnPrimaryContainer = Color(0xFF89F8BD)
 val TealSecondary = Color(0xFF006A6A)
 val TealDarkSecondary = Color(0xFF4DD8D6)
 
+val DeepNavy = Color(0xFF0F172A)
+val DeepNavySurface = Color(0xFF1E293B)
+val SoftWhite = Color(0xFFF8FAFC)
+
 val AmberTertiary = Color(0xFF7B5800)
 val AmberDarkTertiary = Color(0xFFF7BD48)
 

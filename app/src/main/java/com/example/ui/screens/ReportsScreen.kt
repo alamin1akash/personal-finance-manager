@@ -81,6 +81,8 @@ import com.example.ui.components.smartBounceClick
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.TransferBlue
+import com.example.domain.LedgerEngine
+import com.example.domain.Money
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 import com.example.util.ReportExporter
@@ -91,8 +93,9 @@ import java.util.Date
 import java.util.Locale
 
 enum class ReportPeriod {
-    MONTHLY,
+    DAILY,
     WEEKLY,
+    MONTHLY,
     YEARLY,
     CUSTOM
 }
@@ -133,6 +136,13 @@ fun ReportsScreen(
     val (effectiveRange, periodTitle) = remember(selectedPeriod, periodOffset, customStartDate, customEndDate, isBn) {
         val cal = Calendar.getInstance()
         when (selectedPeriod) {
+            ReportPeriod.DAILY -> {
+                cal.add(Calendar.DAY_OF_YEAR, periodOffset)
+                val start = getStartOfDay(cal.timeInMillis)
+                val end = getEndOfDay(cal.timeInMillis)
+                val title = CurrencyFormatter.formatDateDMY(start, isBn)
+                Pair(Pair(start, end), if (isBn) "তারিখ: $title" else "Day: $title")
+            }
             ReportPeriod.MONTHLY -> {
                 cal.add(Calendar.MONTH, periodOffset)
                 cal.set(Calendar.DAY_OF_MONTH, 1)
@@ -224,32 +234,51 @@ fun ReportsScreen(
         }
     }
 
-    // Calculate dynamic totals for the filtered set
-    val totalIncome = remember(filteredTransactions) {
-        filteredTransactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+    // Exact integer-poysha totals for the filtered set (excludes Transfers & loan principal)
+    val periodTotalsPoysha = remember(filteredTransactions) {
+        LedgerEngine.calculatePeriodTotalsPoysha(filteredTransactions)
+    }
+    val totalIncome = Money.fromPoysha(periodTotalsPoysha.incomePoysha)
+    val totalExpense = Money.fromPoysha(periodTotalsPoysha.expensePoysha)
+    val netSavings = Money.fromPoysha(periodTotalsPoysha.netSavingsPoysha)
+
+    // Account-wise summary (exact poysha)
+    val accountBreakdownList = remember(filteredTransactions, accounts) {
+        accounts.mapNotNull { acc ->
+            var incP = 0L
+            var expP = 0L
+            var trfP = 0L
+            for (tx in filteredTransactions) {
+                if (tx.isLoanRelated) continue
+                val amt = Money.toPoysha(tx.amount)
+                when (tx.type) {
+                    TransactionType.INCOME -> if (tx.accountId == acc.id) incP = Money.add(incP, amt)
+                    TransactionType.EXPENSE -> if (tx.accountId == acc.id) expP = Money.add(expP, amt)
+                    TransactionType.TRANSFER -> {
+                        if (tx.accountId == acc.id || tx.toAccountId == acc.id) {
+                            trfP = Money.add(trfP, amt)
+                        }
+                    }
+                }
+            }
+            if (incP == 0L && expP == 0L && trfP == 0L) null
+            else Triple(acc, incP to expP, trfP)
+        }
     }
 
-    val totalExpense = remember(filteredTransactions) {
-        filteredTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-    }
-
-    val netSavings = totalIncome - totalExpense
-
-    // Category breakdown according to selected type:
-    // If INCOME selected -> shows income category breakdown
-    // If EXPENSE or default -> shows expense category breakdown (or both)
+    // Category breakdown according to selected type (exact poysha)
     val categoryBreakdownList = remember(filteredTransactions, selectedTypeFilter) {
         val targetType = when (selectedTypeFilter) {
             TransactionType.INCOME -> TransactionType.INCOME
             else -> TransactionType.EXPENSE
         }
-        val map = mutableMapOf<Long, Double>()
+        val map = mutableMapOf<Long, Long>()
         for (tx in filteredTransactions) {
-            if (tx.type == targetType && tx.categoryId != null) {
-                map[tx.categoryId] = (map[tx.categoryId] ?: 0.0) + tx.amount
+            if (tx.type == targetType && tx.categoryId != null && !tx.isLoanRelated) {
+                map[tx.categoryId] = Money.add(map[tx.categoryId] ?: 0L, Money.toPoysha(tx.amount))
             }
         }
-        map.toList().sortedByDescending { it.second }
+        map.toList().sortedByDescending { it.second }.map { it.first to Money.fromPoysha(it.second) }
     }
 
     val totalForBreakdown = if (selectedTypeFilter == TransactionType.INCOME) totalIncome else totalExpense
@@ -272,6 +301,20 @@ fun ReportsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    FilterChip(
+                        selected = selectedPeriod == ReportPeriod.DAILY,
+                        onClick = {
+                            selectedPeriod = ReportPeriod.DAILY
+                            periodOffset = 0
+                        },
+                        label = { Text(if (isBn) "দৈনিক" else "Daily") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier.testTag("report_period_daily")
+                    )
+
                     FilterChip(
                         selected = selectedPeriod == ReportPeriod.MONTHLY,
                         onClick = {
@@ -680,6 +723,62 @@ fun ReportsScreen(
                             color = catColor,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
+                    }
+                }
+            }
+        }
+
+        // 6.5 Account-wise Summary Breakdown
+        if (accountBreakdownList.isNotEmpty()) {
+            item {
+                Text(
+                    text = if (isBn) "অ্যাকাউন্ট-ভিত্তিক সারসংক্ষেপ" else "Account-wise Summary",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(accountBreakdownList, key = { "acc_${it.first.id}" }) { (acc, incExp, trfPoysha) ->
+                val (incPoysha, expPoysha) = incExp
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isBn) acc.nameBn else acc.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = (if (isBn) "আয়: " else "In: ") + Money.formatPoysha(incPoysha, isBn),
+                                fontSize = 12.sp,
+                                color = IncomeGreen,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = (if (isBn) "ব্যয়: " else "Out: ") + Money.formatPoysha(expPoysha, isBn),
+                                fontSize = 12.sp,
+                                color = ExpenseRed,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (trfPoysha > 0L) {
+                                Text(
+                                    text = (if (isBn) "ট্রান্সফার: " else "Trf: ") + Money.formatPoysha(trfPoysha, isBn),
+                                    fontSize = 12.sp,
+                                    color = TransferBlue,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }

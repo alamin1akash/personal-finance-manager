@@ -53,7 +53,7 @@ object ReportExporter {
         if (!exportDir.exists()) exportDir.mkdirs()
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Finance_Report_$timestamp.pdf"
+        val fileName = "Finance_Manager_Report_$timestamp.pdf"
         val pdfFile = File(exportDir, fileName)
 
         try {
@@ -126,7 +126,7 @@ object ReportExporter {
         if (!exportDir.exists()) exportDir.mkdirs()
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Finance_Summary_$timestamp.jpg"
+        val fileName = "Finance_Manager_Summary_$timestamp.jpg"
         val jpgFile = File(exportDir, fileName)
 
         return try {
@@ -186,7 +186,7 @@ object ReportExporter {
         if (!exportDir.exists()) exportDir.mkdirs()
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Finance_Statement_$timestamp.csv"
+        val fileName = "Finance_Manager_Statement_$timestamp.csv"
         val csvFile = File(exportDir, fileName)
 
         return try {
@@ -195,7 +195,7 @@ object ReportExporter {
             fos.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
             val writer = fos.bufferedWriter(Charsets.UTF_8)
 
-            writer.write("TAKATRACKER FINANCIAL REPORT - EXCEL STATEMENT\n")
+            writer.write("FINANCE MANAGER FINANCIAL REPORT - EXCEL STATEMENT\n")
             writer.write("Report Period,$periodTitle\n")
             writer.write("Total Income,${String.format(Locale.US, "%.2f", incomeTotal)}\n")
             writer.write("Total Expense,${String.format(Locale.US, "%.2f", expenseTotal)}\n")
@@ -336,7 +336,7 @@ object ReportExporter {
         paint.color = Color.WHITE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textSize = 20f
-        canvas.drawText("TAKATRACKER FINANCIAL REPORT", margin + 18f, margin + 34f, paint)
+        canvas.drawText("FINANCE MANAGER FINANCIAL REPORT", margin + 18f, margin + 34f, paint)
 
         paint.textSize = 10f
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
@@ -499,7 +499,7 @@ object ReportExporter {
         paint.color = Color.WHITE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textSize = 42f
-        canvas.drawText("TAKATRACKER", padding + 36f, padding + 75f, paint)
+        canvas.drawText("FINANCE MANAGER", padding + 36f, padding + 75f, paint)
 
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.textSize = 24f
@@ -608,7 +608,7 @@ object ReportExporter {
         paint.color = Color.rgb(100, 116, 139)
         paint.textSize = 20f
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText("Generated with TakaTracker Personal Finance Manager • Verified Digital Record", padding, height - padding - 20f, paint)
+        canvas.drawText("Generated with Finance Manager • Verified Digital Record", padding, height - padding - 20f, paint)
     }
 
     private fun buildTextReport(
@@ -623,7 +623,7 @@ object ReportExporter {
     ): String {
         return """
             ======================================================================
-                          TAKATRACKER FINANCIAL REPORT
+                          FINANCE MANAGER FINANCIAL REPORT
             ======================================================================
             Period: $periodTitle
             Generated On: ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}

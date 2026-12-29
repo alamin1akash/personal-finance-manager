@@ -27,10 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -38,14 +35,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -70,8 +64,10 @@ import com.example.data.model.Account
 import com.example.data.model.Category
 import com.example.data.model.PendingTransaction
 import com.example.data.model.PendingTxStatus
+import com.example.data.model.TransactionType
 import com.example.data.repository.TransactionOperationResult
 import com.example.ui.MessageIngestResult
+import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LoanOrange
 import com.example.util.AppLanguage
@@ -106,6 +102,7 @@ fun AutoSyncDialog(
         categoryId: Long?,
         onResult: (TransactionOperationResult) -> Unit
     ) -> Unit,
+    onUndoPending: (pending: PendingTransaction, onDone: (Boolean) -> Unit) -> Unit,
     onDismissPending: (PendingTransaction) -> Unit,
     onApproveAllMatched: (onDone: (Int, Int) -> Unit) -> Unit,
     onClearProcessed: () -> Unit,
@@ -120,6 +117,8 @@ fun AutoSyncDialog(
     var isEnabled by remember { mutableStateOf(AutoSyncManager.isEnabled(context)) }
     var isAutoPost by remember { mutableStateOf(AutoSyncManager.isAutoPostEnabled(context)) }
     var isInstantAlert by remember { mutableStateOf(AutoSyncManager.isInstantAlertEnabled(context)) }
+    var isAutoPairTransfer by remember { mutableStateOf(AutoSyncManager.isAutoPairTransferEnabled(context)) }
+    var isSeparateFee by remember { mutableStateOf(AutoSyncManager.isSeparateFeeEnabled(context)) }
     var hasPostNotifPermission by remember {
         mutableStateOf(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -357,6 +356,14 @@ fun AutoSyncDialog(
                                                 (result.matchedWalletName?.let { " → $it" } ?: "")
                                         }
                                     }
+                                    is MessageIngestResult.PairedTransfer -> {
+                                        selectedTab = 0
+                                        if (isBn) {
+                                            "ট্রান্সফার হিসেবে অটো-পেয়ার হয়েছে: ${CurrencyFormatter.format(result.pending.amount, true)}"
+                                        } else {
+                                            "Auto-paired as Transfer: ${CurrencyFormatter.format(result.pending.amount, false)}"
+                                        }
+                                    }
                                     is MessageIngestResult.Duplicate -> {
                                         if (isBn) "এই লেনদেনটি আগেই যোগ করা হয়েছে" else "Duplicate transaction skipped"
                                     }
@@ -369,11 +376,14 @@ fun AutoSyncDialog(
                         }
                     )
 
-                    2 -> SettingsAndHistoryTab(
+                    2 -> AutoSyncSettingsTab(
                         language = language,
+                        accounts = accounts,
                         isEnabled = isEnabled,
                         isAutoPost = isAutoPost,
                         isInstantAlert = isInstantAlert,
+                        isAutoPairTransfer = isAutoPairTransfer,
+                        isSeparateFee = isSeparateFee,
                         isListenerGranted = isListenerGranted,
                         hasPostNotifPermission = hasPostNotifPermission,
                         processedHistory = processedHistory,
@@ -395,10 +405,31 @@ fun AutoSyncDialog(
                                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         },
+                        onToggleAutoPairTransfer = { checked ->
+                            isAutoPairTransfer = checked
+                            AutoSyncManager.setAutoPairTransferEnabled(context, checked)
+                        },
+                        onToggleSeparateFee = { checked ->
+                            isSeparateFee = checked
+                            AutoSyncManager.setSeparateFeeEnabled(context, checked)
+                        },
                         onOpenListenerSettings = { AutoSyncManager.openNotificationListenerSettings(context) },
                         onRequestNotifPermission = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        onUndoProcessed = { item ->
+                            onUndoPending(item) { undone ->
+                                Toast.makeText(
+                                    context,
+                                    if (undone) {
+                                        if (isBn) "লেনদেন পূর্বাবস্থায় ফেরানো হয়েছে" else "Transaction undone & returned to queue"
+                                    } else {
+                                        if (isBn) "পূর্বাবস্থায় ফেরানো যায়নি" else "Could not undo"
+                                    },
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         },
                         onClearProcessed = onClearProcessed
@@ -449,6 +480,36 @@ private fun PendingQueueTab(
             )
         }
     } else {
+        // Pending Summary Strip
+        val totalIn = pendingItems.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        val totalOut = pendingItems.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "+${CurrencyFormatter.formatCompact(totalIn, isBn)}",
+                color = IncomeGreen,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+            Text(
+                text = "${pendingItems.size} ${if (isBn) "টি অপেক্ষমাণ" else "pending"}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            Text(
+                text = "-${CurrencyFormatter.formatCompact(totalOut, isBn)}",
+                color = ExpenseRed,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+        }
+
         if (pendingItems.count { it.matchedAccountId != null } >= 2) {
             Button(
                 onClick = onApproveAllMatched,
@@ -479,13 +540,6 @@ private fun PendingQueueTab(
                 onDismiss = { onDismissPending(item) }
             )
         }
-        Text(
-            text = if (isBn) "টিপস: প্রতিটি ওয়ালেট সম্পাদনা করে শেষ ৪ ডিজিট ও কীওয়ার্ড যোগ করলে অটো-ম্যাচিং আরও নিখুঁত হবে।"
-            else "Tip: Add each bank's last 4 digits & sender keywords inside Edit Wallet for exact auto-matching.",
-            style = MaterialTheme.typography.bodySmall,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -502,8 +556,9 @@ private fun PasteSmsTab(
         listOf(
             Triple("bKash +", "bKash", "You have received Tk 2,500.00 from 01712345678. Ref: Freelance. Fee Tk 0.00. Balance Tk 14,500.00. TrxID 9AB12CD34E at 29/12/2026."),
             Triple("DBBL -", "DBBL", "DBBL: Your A/C ****1234 debited by BDT 1,250.00 at Shwapno on 29-12-26. Avl Bal BDT 35,400.50. TxnID DB998877."),
+            Triple("Pair Out", "DBBL", "DBBL: Your A/C ****1234 debited by BDT 5,000.00 on 29-12-26. Avl Bal BDT 30,000.00. TxnID TR111111."),
+            Triple("Pair In", "bKash", "You have received Tk 5,000.00. Fee Tk 0.00. Balance Tk 19,500.00. TrxID BK222222."),
             Triple("Nagad -", "Nagad", "Cash Out Tk 1,000.00 successful. Fee Tk 11.49. Balance Tk 3,200.00. TrxID NG776655."),
-            Triple("City POS", "City Bank", "City Bank: Card ending 4321 spent Tk 850.00 at Foodpanda. Avl Bal Tk 22,100.00."),
             Triple("OTP Block", "bKash", "Your bKash verification code is 123456. Do not share this OTP with anyone.")
         )
     }
@@ -568,167 +623,5 @@ private fun PasteSmsTab(
             Spacer(modifier = Modifier.width(6.dp))
             Text(Strings.parseAndQueue(language), fontWeight = FontWeight.Bold)
         }
-    }
-}
-
-@Composable
-private fun SettingsAndHistoryTab(
-    language: AppLanguage,
-    isEnabled: Boolean,
-    isAutoPost: Boolean,
-    isInstantAlert: Boolean,
-    isListenerGranted: Boolean,
-    hasPostNotifPermission: Boolean,
-    processedHistory: List<PendingTransaction>,
-    onToggleEnabled: (Boolean) -> Unit,
-    onToggleAutoPost: (Boolean) -> Unit,
-    onToggleInstantAlert: (Boolean) -> Unit,
-    onOpenListenerSettings: () -> Unit,
-    onRequestNotifPermission: () -> Unit,
-    onClearProcessed: () -> Unit
-) {
-    val isBn = language == AppLanguage.BN
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ToggleRow(
-            title = Strings.enableAutoSync(language),
-            desc = Strings.enableAutoSyncDesc(language),
-            checked = isEnabled,
-            onCheckedChange = onToggleEnabled,
-            testTag = "autosync_master_switch"
-        )
-        ToggleRow(
-            title = Strings.autoPostHighConfidence(language),
-            desc = Strings.autoPostHighConfidenceDesc(language),
-            checked = isAutoPost,
-            onCheckedChange = onToggleAutoPost,
-            testTag = "autosync_autopost_switch"
-        )
-        ToggleRow(
-            title = Strings.instantActionAlerts(language),
-            desc = Strings.instantActionAlertsDesc(language),
-            checked = isInstantAlert,
-            onCheckedChange = onToggleInstantAlert,
-            testTag = "autosync_alert_switch"
-        )
-
-        OutlinedButton(
-            onClick = onOpenListenerSettings,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(Strings.grantNotificationAccess(language), fontWeight = FontWeight.SemiBold)
-        }
-
-        if (!hasPostNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            OutlinedButton(
-                onClick = onRequestNotifPermission,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(Strings.notificationPermissionBtn(language), fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        // Privacy Card
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Security,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = Strings.autoSyncPrivacyNote(language),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
-
-        if (processedHistory.isNotEmpty()) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isBn) "সাম্প্রতিক ইতিহাস (${processedHistory.size})" else "Recent History (${processedHistory.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                TextButton(onClick = onClearProcessed) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(Strings.clearHistory(language), fontSize = 12.sp)
-                }
-            }
-            processedHistory.forEach { item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.sourceApp, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        Text(
-                            text = item.status.name.replace('_', ' '),
-                            fontSize = 10.sp,
-                            color = if (item.status == PendingTxStatus.DISMISSED) MaterialTheme.colorScheme.onSurfaceVariant else IncomeGreen
-                        )
-                    }
-                    Text(
-                        text = CurrencyFormatter.format(item.amount, isBn),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    desc: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag)
-        )
     }
 }

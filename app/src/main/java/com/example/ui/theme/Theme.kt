@@ -18,12 +18,12 @@ private val DarkColorScheme = darkColorScheme(
     onPrimaryContainer = EmeraldDarkOnPrimaryContainer,
     secondary = TealDarkSecondary,
     tertiary = AmberDarkTertiary,
-    background = Color(0xFF111413),
-    surface = Color(0xFF181C1B),
-    onBackground = Color(0xFFE1E3DF),
-    onSurface = Color(0xFFE1E3DF),
-    surfaceVariant = Color(0xFF2E3532),
-    onSurfaceVariant = Color(0xFFC0C9C3)
+    background = DeepNavy,
+    surface = DeepNavySurface,
+    onBackground = Color(0xFFE2E8F0),
+    onSurface = Color(0xFFE2E8F0),
+    surfaceVariant = Color(0xFF283548),
+    onSurfaceVariant = Color(0xFFCBD5E1)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -31,14 +31,14 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = EmeraldOnPrimary,
     primaryContainer = EmeraldPrimaryContainer,
     onPrimaryContainer = EmeraldOnPrimaryContainer,
-    secondary = TealSecondary,
+    secondary = DeepNavy,
     tertiary = AmberTertiary,
-    background = Color(0xFFF7FAF7),
+    background = SoftWhite,
     surface = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF191C1B),
-    onSurface = Color(0xFF191C1B),
-    surfaceVariant = Color(0xFFDCE5DF),
-    onSurfaceVariant = Color(0xFF404944)
+    onBackground = DeepNavy,
+    onSurface = DeepNavy,
+    surfaceVariant = Color(0xFFE2E8F0),
+    onSurfaceVariant = Color(0xFF475569)
 )
 
 @Composable

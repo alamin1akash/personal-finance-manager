@@ -2,6 +2,7 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="csv_exports" path="exports/" />
     <cache-path name="invoice_exports" path="invoices/" />
+    <cache-path name="encrypted_backups" path="backups/" />
     <external-files-path name="external_invoices" path="Download/" />
     <files-path name="internal_files" path="." />
 </paths>

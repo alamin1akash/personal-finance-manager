@@ -52,20 +52,22 @@ class BankNotificationListenerService : NotificationListenerService() {
 
         val sender = listOf(title, subText.orEmpty()).firstOrNull { it.isNotBlank() }.orEmpty()
 
-        if (!BankMessageParser.isSupportedSource(pkg, sender, body)) return
+        val customRules = AutoSyncManager.getCustomRules(appContext)
+        if (!BankMessageParser.isSupportedSource(pkg, sender, body, customRules)) return
 
         val parsed = BankMessageParser.parse(
             senderTitle = sender,
             bodyText = body,
             packageName = pkg,
-            timestamp = sbn.postTime
+            timestamp = sbn.postTime,
+            customRules = customRules
         ) ?: return
 
         serviceScope.launch {
             try {
                 val db = AppDatabase.getDatabase(appContext, serviceScope)
                 val dao = db.financeDao()
-                val repo = FinanceRepository(dao)
+                val repo = FinanceRepository(dao, db.ledgerDao(), db)
 
                 // Deduplicate against already seen alerts
                 if (dao.getPendingByDedupKey(parsed.dedupKey) != null) return@launch
@@ -73,19 +75,24 @@ class BankNotificationListenerService : NotificationListenerService() {
                 val accounts = dao.getAllAccountsSnapshot().filter { !it.isArchived }
                 val categories = dao.getAllCategoriesSnapshot()
 
-                val matchedAccount = BankMessageParser.matchWallet(parsed, accounts)
-                val suggestedCategory = BankMessageParser.suggestCategory(parsed, categories)
+                val matchedAccount = BankMessageParser.matchWallet(parsed, accounts, customRules)
+                val merchantKey = BankMessageParser.normalizeMerchantKey(parsed.merchantOrParty)
+                val learnedCatId = if (merchantKey.isNotBlank()) {
+                    AutoSyncManager.getLearnedCategoryId(appContext, merchantKey)
+                } else null
+                val suggestedCategory = learnedCatId
+                    ?.let { id -> categories.firstOrNull { it.id == id } }
+                    ?: BankMessageParser.suggestCategory(parsed, categories)
+                val feeCategory = categories.firstOrNull {
+                    it.type == com.example.data.model.CategoryType.EXPENSE &&
+                        (it.name.contains("other", ignoreCase = true) || it.name.contains("utilit", ignoreCase = true))
+                }
 
                 val noteParts = mutableListOf<String>()
                 if (parsed.merchantOrParty.isNotBlank()) noteParts.add(parsed.merchantOrParty)
                 if (parsed.trxId.isNotBlank()) noteParts.add("TrxID: ${parsed.trxId}")
                 if (parsed.fee > 0.0) noteParts.add("Fee: ${parsed.fee}")
                 val note = noteParts.joinToString(" • ").ifBlank { "${parsed.sourceApp} Auto-Sync" }
-
-                val shouldAutoPost = AutoSyncManager.isAutoPostEnabled(appContext) &&
-                    parsed.confidence >= 80 &&
-                    matchedAccount != null &&
-                    parsed.type != TransactionType.TRANSFER
 
                 val pending = PendingTransaction(
                     sourceApp = parsed.sourceApp,
@@ -103,7 +110,8 @@ class BankNotificationListenerService : NotificationListenerService() {
                     confidence = parsed.confidence,
                     status = PendingTxStatus.PENDING,
                     dedupKey = parsed.dedupKey,
-                    detectedAt = sbn.postTime
+                    detectedAt = sbn.postTime,
+                    merchantKey = merchantKey
                 )
 
                 val insertedId = dao.insertPendingTransaction(pending)
@@ -112,25 +120,27 @@ class BankNotificationListenerService : NotificationListenerService() {
                 val savedPending = pending.copy(id = insertedId)
                 AutoSyncManager.recordDetection(appContext, parsed.sourceApp, sbn.postTime)
 
-                if (shouldAutoPost) {
-                    val result = repo.approvePendingTransaction(
-                        pending = savedPending,
-                        accountId = matchedAccount!!.id,
-                        categoryId = suggestedCategory?.id,
-                        markAsAutoPosted = true
-                    )
-                    if (result is com.example.data.repository.TransactionOperationResult.Success) {
+                // Check for Bank <-> MFS auto-transfer pairing before auto-posting
+                if (AutoSyncManager.isAutoPairTransferEnabled(appContext)) {
+                    val existing = dao.getPendingTransactionsSnapshot()
+                    val pairCandidate = BankMessageParser.findTransferPairCandidate(savedPending, existing)
+                    if (pairCandidate != null) {
+                        val outgoing = if (savedPending.type == TransactionType.EXPENSE) savedPending else pairCandidate
+                        val incoming = if (savedPending.type == TransactionType.INCOME) savedPending else pairCandidate
+                        val mergedTransfer = repo.pairAsTransfer(outgoing, incoming)
+                        val fromName = accounts.firstOrNull { it.id == mergedTransfer.matchedAccountId }?.name
                         AutoSyncManager.showDetectionNotification(
                             context = appContext,
-                            pending = savedPending,
-                            matchedWalletName = matchedAccount.name,
-                            autoPosted = true
+                            pending = mergedTransfer,
+                            matchedWalletName = fromName,
+                            autoPosted = false
                         )
                         return@launch
                     }
                 }
 
-                // Otherwise notify user with 1-tap Add / Ignore actions
+                // Review Inbox First policy: every detected transaction requires user approval
+                // before updating confirmed balances. Never silently auto-post.
                 AutoSyncManager.showDetectionNotification(
                     context = appContext,
                     pending = savedPending,

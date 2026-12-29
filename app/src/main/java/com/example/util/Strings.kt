@@ -7,8 +7,8 @@ enum class AppLanguage {
 
 object Strings {
     fun appName(lang: AppLanguage) = when (lang) {
-        AppLanguage.BN -> "পার্সোনাল ফাইন্যান্স ম্যানেজার"
-        AppLanguage.EN -> "Personal Finance Manager"
+        AppLanguage.BN -> "ফাইন্যান্স ম্যানেজার"
+        AppLanguage.EN -> "Finance Manager"
     }
 
     fun dashboard(lang: AppLanguage) = when (lang) {
@@ -622,8 +622,8 @@ object Strings {
     }
 
     fun invoiceFooterNotice(lang: AppLanguage) = when (lang) {
-        AppLanguage.BN -> "টাকা ট্র্যাকার দ্বারা প্রস্তুতকৃত স্বয়ংক্রিয় লেনদেন বিবরণী ও রসিদ।"
-        AppLanguage.EN -> "Auto-generated transaction invoice & receipt by TakaTracker."
+        AppLanguage.BN -> "ফাইন্যান্স ম্যানেজার দ্বারা প্রস্তুতকৃত স্বয়ংক্রিয় লেনদেন বিবরণী ও রসিদ।"
+        AppLanguage.EN -> "Auto-generated transaction invoice & receipt by Finance Manager."
     }
 
     fun close(lang: AppLanguage) = when (lang) {
@@ -722,8 +722,8 @@ object Strings {
     }
 
     fun biometricPromptTitle(lang: AppLanguage) = when (lang) {
-        AppLanguage.BN -> "টাকা ট্র্যাকার আনলক করুন"
-        AppLanguage.EN -> "Unlock TakaTracker"
+        AppLanguage.BN -> "ফাইন্যান্স ম্যানেজার আনলক করুন"
+        AppLanguage.EN -> "Unlock Finance Manager"
     }
 
     fun biometricPromptSubtitle(lang: AppLanguage) = when (lang) {
@@ -1047,6 +1047,72 @@ object Strings {
         AppLanguage.BN -> "প্রেরক / ব্যাংক (যেমন: bKash, DBBL)"
         AppLanguage.EN -> "Sender / Bank (e.g. bKash, DBBL)"
     }
+
+    fun autoPairTransfers(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "অটো ট্রান্সফার পেয়ারিং (Bank ↔ bKash)"
+        AppLanguage.EN -> "Auto-Pair Transfers (Bank ↔ MFS)"
+    }
+
+    fun autoPairTransfersDesc(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "একই সময়ে ব্যাংক থেকে খরচ ও বিকাশে জমা হলে একটি ট্রান্সফার হিসেবে মিলিয়ে নেবে"
+        AppLanguage.EN -> "Merge matching debit & credit alerts within 10 mins into one transfer"
+    }
+
+    fun separateFeeTracking(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "চার্জ / ফি আলাদা করে রেকর্ড করুন"
+        AppLanguage.EN -> "Track Fees Separately"
+    }
+
+    fun separateFeeTrackingDesc(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ক্যাশ-আউট বা ব্যাংক চার্জ থাকলে আলাদা খরচ হিসেবে যোগ করবে"
+        AppLanguage.EN -> "Log detected MFS/bank charges as a separate expense entry"
+    }
+
+    fun batteryReliabilityTitle(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ব্যাকগ্রাউন্ড নির্ভরযোগ্যতা (ব্যাটারি)"
+        AppLanguage.EN -> "Background Reliability (Battery)"
+    }
+
+    fun batteryOptimizedWarning(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ফোনের ব্যাটারি সেভার ব্যাকগ্রাউন্ড অ্যালার্ট বন্ধ করতে পারে। 'Unrestricted' করে দিন।"
+        AppLanguage.EN -> "Battery optimization may delay alerts. Set to Unrestricted for real-time sync."
+    }
+
+    fun batteryUnrestrictedOk(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "অপটিমাইজেশন বন্ধ — রিয়েল-টাইম অ্যালার্টের জন্য প্রস্তুত"
+        AppLanguage.EN -> "Unrestricted — ready for instant background alerts"
+    }
+
+    fun openBatterySettings(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "সেটিংস খুলুন"
+        AppLanguage.EN -> "Battery Settings"
+    }
+
+    fun customBankRules(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "কাস্টম ব্যাংক / অ্যাপ রুল"
+        AppLanguage.EN -> "Custom Bank Sender Rules"
+    }
+
+    fun customBankRulesHint(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "অচেনা ব্যাংক বা অ্যাপের নাম/কীওয়ার্ড যোগ করে সরাসরি ওয়ালেটে ম্যাপ করুন"
+        AppLanguage.EN -> "Add unlisted bank/app keywords and link them to a specific wallet"
+    }
+
+    fun addRule(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "রুল যোগ"
+        AppLanguage.EN -> "Add Rule"
+    }
+
+    fun learnedMerchantsLabel(count: Int, lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "শেখা মার্চেন্ট ক্যাটাগরি: ${CurrencyFormatter.toBengaliDigits(count.toString())}টি"
+        AppLanguage.EN -> "Learned merchant rules: $count"
+    }
+
+    fun undo(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "পূর্বাবস্থায় ফেরান"
+        AppLanguage.EN -> "Undo"
+    }
 }
+
 
 
