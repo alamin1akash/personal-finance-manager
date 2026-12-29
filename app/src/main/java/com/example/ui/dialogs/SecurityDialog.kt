@@ -1,0 +1,360 @@
+package com.example.ui.dialogs
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.fragment.app.FragmentActivity
+import com.example.ui.theme.IncomeGreen
+import com.example.util.AppLanguage
+import com.example.util.BiometricAuthManager
+import com.example.util.BiometricCapability
+import com.example.util.Strings
+
+@Composable
+fun SecurityDialog(
+    language: AppLanguage,
+    isBiometricEnabled: Boolean,
+    onBiometricToggled: (Boolean) -> Unit,
+    onLockNow: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val isBn = language == AppLanguage.BN
+    val activity = context as? FragmentActivity
+
+    val capability = remember { BiometricAuthManager.checkCapability(context) }
+    var currentEnabled by remember { mutableStateOf(isBiometricEnabled) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp)
+                .testTag("security_settings_dialog"),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = Strings.securitySettings(language),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = Strings.biometricLock(language),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("close_security_dialog_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = Strings.close(language),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Sensor Status Chip / Banner
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = when (capability) {
+                        BiometricCapability.AVAILABLE -> IncomeGreen.copy(alpha = 0.12f)
+                        BiometricCapability.NOT_ENROLLED -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+                        else -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = when (capability) {
+                                BiometricCapability.AVAILABLE -> Icons.Default.CheckCircle
+                                BiometricCapability.NOT_ENROLLED -> Icons.Default.Info
+                                else -> Icons.Default.Shield
+                            },
+                            contentDescription = null,
+                            tint = when (capability) {
+                                BiometricCapability.AVAILABLE -> IncomeGreen
+                                BiometricCapability.NOT_ENROLLED -> MaterialTheme.colorScheme.onTertiaryContainer
+                                else -> MaterialTheme.colorScheme.error
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = when (capability) {
+                                BiometricCapability.AVAILABLE -> Strings.sensorReady(language)
+                                BiometricCapability.NOT_ENROLLED -> Strings.biometricNotEnrolled(language)
+                                else -> Strings.biometricNotAvailable(language)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = when (capability) {
+                                BiometricCapability.AVAILABLE -> IncomeGreen
+                                BiometricCapability.NOT_ENROLLED -> MaterialTheme.colorScheme.onTertiaryContainer
+                                else -> MaterialTheme.colorScheme.error
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Switch Row: Enable Biometric Security
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = Strings.biometricLock(language),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = Strings.biometricLockDesc(language),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 16.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Switch(
+                            checked = currentEnabled,
+                            onCheckedChange = { willEnable ->
+                                if (willEnable) {
+                                    // Verify biometric before enabling
+                                    if (activity != null) {
+                                        BiometricAuthManager.showBiometricPrompt(
+                                            activity = activity,
+                                            title = Strings.biometricPromptTitle(language),
+                                            subtitle = Strings.biometricPromptSubtitle(language),
+                                            negativeButtonText = Strings.biometricPromptNegative(language),
+                                            onSuccess = {
+                                                currentEnabled = true
+                                                BiometricAuthManager.setBiometricSecurityEnabled(context, true)
+                                                onBiometricToggled(true)
+                                                Toast.makeText(
+                                                    context,
+                                                    Strings.biometricEnabledSuccess(language),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            onError = { _, err ->
+                                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                            },
+                                            onFailed = {
+                                                Toast.makeText(
+                                                    context,
+                                                    Strings.biometricAuthFailed(language),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        )
+                                    } else {
+                                        currentEnabled = true
+                                        BiometricAuthManager.setBiometricSecurityEnabled(context, true)
+                                        onBiometricToggled(true)
+                                    }
+                                } else {
+                                    currentEnabled = false
+                                    BiometricAuthManager.setBiometricSecurityEnabled(context, false)
+                                    onBiometricToggled(false)
+                                    Toast.makeText(
+                                        context,
+                                        Strings.biometricDisabledSuccess(language),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
+                            ),
+                            modifier = Modifier.testTag("biometric_security_switch")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Actions: Test Biometric & Lock Now
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Test Biometric Button
+                    OutlinedButton(
+                        onClick = {
+                            if (activity != null) {
+                                BiometricAuthManager.showBiometricPrompt(
+                                    activity = activity,
+                                    title = Strings.testBiometrics(language),
+                                    subtitle = Strings.biometricPromptSubtitle(language),
+                                    negativeButtonText = Strings.biometricPromptNegative(language),
+                                    onSuccess = {
+                                        Toast.makeText(
+                                            context,
+                                            "✓ ${Strings.biometricAuthSuccess(language)}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    onError = { _, err ->
+                                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                    },
+                                    onFailed = {
+                                        Toast.makeText(
+                                            context,
+                                            Strings.biometricAuthFailed(language),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("test_biometric_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fingerprint,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = Strings.testBiometrics(language),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // Lock App Now Button
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onLockNow()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("lock_app_now_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = Strings.lockAppNow(language),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

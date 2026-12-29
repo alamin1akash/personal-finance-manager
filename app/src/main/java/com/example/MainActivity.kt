@@ -1,0 +1,781 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Account
+import com.example.data.model.Loan
+import com.example.data.model.SavingsGoal
+import com.example.data.model.TransactionDetail
+import com.example.data.model.TransactionType
+import com.example.ui.FinanceViewModel
+import com.example.ui.dialogs.AddAccountDialog
+import com.example.ui.dialogs.AddEditTransactionSheet
+import com.example.ui.dialogs.AddLoanDialog
+import com.example.ui.dialogs.AddSavingsGoalDialog
+import com.example.ui.dialogs.LoanPaymentDialog
+import com.example.ui.dialogs.SetBudgetDialog
+import com.example.ui.dialogs.TransferDialog
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.dialogs.AutoSyncDialog
+import com.example.ui.dialogs.SecurityDialog
+import com.example.ui.screens.AccountsScreen
+import com.example.ui.screens.BiometricLockScreen
+import com.example.ui.screens.BudgetsGoalsScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.LoansScreen
+import com.example.ui.screens.ReportsScreen
+import com.example.ui.screens.TransactionsScreen
+import com.example.ui.theme.FinanceManagerTheme
+import com.example.ui.theme.IncomeGreen
+import com.example.util.AppLanguage
+import com.example.util.AutoSyncManager
+import com.example.util.BiometricAuthManager
+import com.example.util.Strings
+
+enum class AppScreen {
+    DASHBOARD,
+    TRANSACTIONS,
+    ACCOUNTS,
+    LOANS,
+    BUDGETS_AND_REPORTS
+}
+
+class MainActivity : FragmentActivity() {
+
+    private val viewModel: FinanceViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            FinanceManagerTheme {
+                MainApp(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainApp(viewModel: FinanceViewModel) {
+    var currentScreen by remember { mutableStateOf(AppScreen.DASHBOARD) }
+
+    // Dialog state
+    var showAddTxType by remember { mutableStateOf<TransactionType?>(null) }
+    var showTransferDialog by remember { mutableStateOf(false) }
+    var showAddAccountDialog by remember { mutableStateOf(false) }
+    var showAddLoanDialog by remember { mutableStateOf(false) }
+    var loanToPay by remember { mutableStateOf<Loan?>(null) }
+    var loanToViewDetails by remember { mutableStateOf<Loan?>(null) }
+    var loanToEdit by remember { mutableStateOf<Loan?>(null) }
+    var accountToViewDetails by remember { mutableStateOf<Account?>(null) }
+    var accountToEdit by remember { mutableStateOf<Account?>(null) }
+    var showSetBudgetDialog by remember { mutableStateOf(false) }
+    var showAddGoalDialog by remember { mutableStateOf(false) }
+
+    // Biometric Security states
+    val context = LocalContext.current
+    var isBiometricEnabled by remember {
+        mutableStateOf(BiometricAuthManager.isBiometricSecurityEnabled(context))
+    }
+    var isAppLocked by remember {
+        mutableStateOf(BiometricAuthManager.isBiometricSecurityEnabled(context))
+    }
+    var showSecurityDialog by remember { mutableStateOf(false) }
+    var showAutoSyncDialog by remember { mutableStateOf(false) }
+    var isListenerGranted by remember {
+        mutableStateOf(AutoSyncManager.isNotificationListenerEnabled(context))
+    }
+
+    // Auto-lock when backgrounded & refresh Notification Listener status on resume
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, isBiometricEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && isBiometricEnabled) {
+                isAppLocked = true
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                isListenerGranted = AutoSyncManager.isNotificationListenerEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // State flows from ViewModel
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val totalBalance by viewModel.totalLiquidBalance.collectAsStateWithLifecycle()
+    val monthlySummary by viewModel.monthlyStats.collectAsStateWithLifecycle()
+    val loanMetrics by viewModel.loanSummary.collectAsStateWithLifecycle()
+    val accounts by viewModel.allAccounts.collectAsStateWithLifecycle()
+    val accountBalances by viewModel.accountBalances.collectAsStateWithLifecycle()
+    val categories by viewModel.allCategories.collectAsStateWithLifecycle()
+    val allTransactions by viewModel.allTransactions.collectAsStateWithLifecycle()
+    val transactionDetails by viewModel.transactionDetails.collectAsStateWithLifecycle()
+    val loans by viewModel.allLoans.collectAsStateWithLifecycle()
+    val allLoanPayments by viewModel.allLoanPayments.collectAsStateWithLifecycle()
+    val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
+    val savingsGoals by viewModel.allSavingsGoals.collectAsStateWithLifecycle()
+    val pendingTransactions by viewModel.pendingTransactions.collectAsStateWithLifecycle()
+    val allPendingTransactions by viewModel.allPendingTransactions.collectAsStateWithLifecycle()
+    val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
+
+    val isBn = language == AppLanguage.BN
+
+    if (isAppLocked) {
+        BiometricLockScreen(
+            language = language,
+            onUnlocked = { isAppLocked = false }
+        )
+    } else {
+        // BackHandler: return to Dashboard if on another screen
+        if (currentScreen != AppScreen.DASHBOARD) {
+            BackHandler {
+                currentScreen = AppScreen.DASHBOARD
+            }
+        }
+
+        Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = Strings.appName(language),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "BDT ৳",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    // Auto-Sync Hub button with live pending badge
+                    IconButton(
+                        onClick = { showAutoSyncDialog = true },
+                        modifier = Modifier.testTag("auto_sync_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (pendingCount > 0) {
+                                    Badge {
+                                        Text(
+                                            text = if (pendingCount > 9) "9+" else pendingCount.toString(),
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = Strings.autoSyncTitle(language),
+                                tint = when {
+                                    pendingCount > 0 -> MaterialTheme.colorScheme.primary
+                                    isListenerGranted && AutoSyncManager.isEnabled(context) -> IncomeGreen
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    // Security & Biometric Lock button
+                    IconButton(
+                        onClick = { showSecurityDialog = true },
+                        modifier = Modifier.testTag("security_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isBiometricEnabled) Icons.Default.Lock else Icons.Default.Security,
+                            contentDescription = Strings.securitySettings(language),
+                            tint = if (isBiometricEnabled) IncomeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    // Language Switcher button
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { viewModel.toggleLanguage() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("language_toggle_button")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = "Language Switch",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isBn) "English" else "বাংলা",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp
+            ) {
+                NavigationBarItem(
+                    selected = currentScreen == AppScreen.DASHBOARD,
+                    onClick = { currentScreen = AppScreen.DASHBOARD },
+                    icon = { Icon(Icons.Default.Home, contentDescription = Strings.dashboard(language)) },
+                    label = { Text(Strings.dashboard(language), fontSize = 11.sp) },
+                    modifier = Modifier.testTag("nav_dashboard")
+                )
+                NavigationBarItem(
+                    selected = currentScreen == AppScreen.TRANSACTIONS,
+                    onClick = { currentScreen = AppScreen.TRANSACTIONS },
+                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = Strings.transactions(language)) },
+                    label = { Text(Strings.transactions(language), fontSize = 11.sp) },
+                    modifier = Modifier.testTag("nav_transactions")
+                )
+                NavigationBarItem(
+                    selected = currentScreen == AppScreen.ACCOUNTS,
+                    onClick = { currentScreen = AppScreen.ACCOUNTS },
+                    icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = Strings.accounts(language)) },
+                    label = { Text(Strings.accounts(language), fontSize = 11.sp) },
+                    modifier = Modifier.testTag("nav_accounts")
+                )
+                NavigationBarItem(
+                    selected = currentScreen == AppScreen.LOANS,
+                    onClick = { currentScreen = AppScreen.LOANS },
+                    icon = { Icon(Icons.Default.Handshake, contentDescription = Strings.loansAndDebts(language)) },
+                    label = { Text(Strings.loansAndDebts(language), fontSize = 11.sp) },
+                    modifier = Modifier.testTag("nav_loans")
+                )
+                NavigationBarItem(
+                    selected = currentScreen == AppScreen.BUDGETS_AND_REPORTS,
+                    onClick = { currentScreen = AppScreen.BUDGETS_AND_REPORTS },
+                    icon = { Icon(Icons.Default.BarChart, contentDescription = Strings.reports(language)) },
+                    label = { Text(Strings.reports(language), fontSize = 11.sp) },
+                    modifier = Modifier.testTag("nav_reports")
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (currentScreen) {
+                AppScreen.DASHBOARD -> DashboardScreen(
+                    totalBalance = totalBalance,
+                    monthlySummary = monthlySummary,
+                    loanMetrics = loanMetrics,
+                    accounts = accounts,
+                    accountBalances = accountBalances,
+                    recentTransactions = transactionDetails,
+                    language = language,
+                    onAddIncomeClick = { showAddTxType = TransactionType.INCOME },
+                    onAddExpenseClick = { showAddTxType = TransactionType.EXPENSE },
+                    onTransferClick = { showTransferDialog = true },
+                    onAddLoanClick = { showAddLoanDialog = true },
+                    onViewAllTransactions = { currentScreen = AppScreen.TRANSACTIONS },
+                    onViewAccounts = { currentScreen = AppScreen.ACCOUNTS },
+                    onViewLoans = { currentScreen = AppScreen.LOANS },
+                    onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
+                    onAccountClick = { account -> accountToViewDetails = account },
+                    pendingAutoSyncCount = pendingCount,
+                    onAutoSyncClick = { showAutoSyncDialog = true }
+                )
+
+                AppScreen.TRANSACTIONS -> TransactionsScreen(
+                    transactionDetails = transactionDetails,
+                    accounts = accounts,
+                    categories = categories,
+                    language = language,
+                    onAddTransactionClick = { showAddTxType = TransactionType.EXPENSE },
+                    onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) }
+                )
+
+                AppScreen.ACCOUNTS -> AccountsScreen(
+                    accounts = accounts,
+                    accountBalances = accountBalances,
+                    totalBalance = totalBalance,
+                    language = language,
+                    onAddAccountClick = { showAddAccountDialog = true },
+                    onTransferClick = { showTransferDialog = true },
+                    onAccountClick = { account -> accountToViewDetails = account }
+                )
+
+                AppScreen.LOANS -> LoansScreen(
+                    loans = loans,
+                    loanMetrics = loanMetrics,
+                    totalLiquidBalance = totalBalance,
+                    language = language,
+                    onAddLoanClick = { showAddLoanDialog = true },
+                    onPaymentClick = { loan -> loanToPay = loan },
+                    onLoanClick = { loan -> loanToViewDetails = loan },
+                    onDeleteLoan = { loan -> viewModel.deleteLoan(loan) }
+                )
+
+                AppScreen.BUDGETS_AND_REPORTS -> {
+                    BudgetsAndReportsCombinedScreen(
+                        budgets = budgets,
+                        savingsGoals = savingsGoals,
+                        categories = categories,
+                        transactions = allTransactions,
+                        accounts = accounts,
+                        monthlySummary = monthlySummary,
+                        currentMonthYear = viewModel.currentMonthYear,
+                        language = language,
+                        onSetBudgetClick = { showSetBudgetDialog = true },
+                        onAddGoalClick = { showAddGoalDialog = true },
+                        onAdjustGoal = { goal, delta -> viewModel.adjustSavingsGoal(goal, delta) },
+                        onDeleteBudget = { budget -> viewModel.deleteBudget(budget) },
+                        onDeleteGoal = { goal -> viewModel.deleteSavingsGoal(goal) }
+                    )
+                }
+            }
+        }
+    }
+
+    // Modal Bottom Sheets & Dialogs
+
+    // Add Income / Expense Sheet
+    showAddTxType?.let { txType ->
+        AddEditTransactionSheet(
+            initialType = txType,
+            accounts = accounts,
+            accountBalances = accountBalances,
+            categories = categories,
+            language = language,
+            onDismiss = { showAddTxType = null },
+            onSave = { type, amount, accountId, categoryId, date, note, onResult ->
+                viewModel.addTransaction(
+                    type = type,
+                    amount = amount,
+                    accountId = accountId,
+                    categoryId = categoryId,
+                    date = date,
+                    note = note,
+                    onResult = onResult
+                )
+            }
+        )
+    }
+
+    // Transfer Sheet
+    if (showTransferDialog) {
+        TransferDialog(
+            accounts = accounts,
+            accountBalances = accountBalances,
+            language = language,
+            onDismiss = { showTransferDialog = false },
+            onTransfer = { fromId, toId, amount, date, note, onResult ->
+                viewModel.transferMoney(
+                    fromAccountId = fromId,
+                    toAccountId = toId,
+                    amount = amount,
+                    date = date,
+                    note = note,
+                    onResult = onResult
+                )
+            }
+        )
+    }
+
+    // Add Account Sheet
+    if (showAddAccountDialog) {
+        AddAccountDialog(
+            language = language,
+            onDismiss = { showAddAccountDialog = false },
+            onSave = { name, nameBn, type, openingBalance, openingBalanceDate, colorHex, iconName, last4, keywords ->
+                viewModel.addAccount(
+                    name = name,
+                    nameBn = nameBn,
+                    type = type,
+                    initialBalance = openingBalance,
+                    openingBalanceDate = openingBalanceDate,
+                    colorHex = colorHex,
+                    iconName = iconName,
+                    last4Digits = last4,
+                    senderKeywords = keywords
+                )
+            }
+        )
+    }
+
+    // Add Loan Sheet
+    if (showAddLoanDialog) {
+        AddLoanDialog(
+            accounts = accounts,
+            accountBalances = accountBalances,
+            language = language,
+            onDismiss = { showAddLoanDialog = false },
+            onSave = { personName, phone, type, principal, accountId, date, note, onResult ->
+                viewModel.addLoan(
+                    personName = personName,
+                    phone = phone,
+                    type = type,
+                    principalAmount = principal,
+                    accountId = accountId,
+                    date = date,
+                    dueDate = null,
+                    note = note,
+                    onResult = onResult
+                )
+            }
+        )
+    }
+
+    // Loan Payment Sheet
+    loanToPay?.let { loan ->
+        LoanPaymentDialog(
+            loan = loan,
+            accounts = accounts,
+            accountBalances = accountBalances,
+            language = language,
+            onDismiss = { loanToPay = null },
+            onSavePayment = { amount, accountId, date, note, onResult ->
+                viewModel.recordLoanPayment(
+                    loan = loan,
+                    paymentAmount = amount,
+                    accountId = accountId,
+                    date = date,
+                    note = note,
+                    onResult = onResult
+                )
+            }
+        )
+    }
+
+    // Loan Details Sheet (Payment History)
+    loanToViewDetails?.let { loan ->
+        val payments = allLoanPayments.filter { it.loanId == loan.id }
+        com.example.ui.dialogs.LoanDetailsDialog(
+            loan = loan,
+            payments = payments,
+            accounts = accounts,
+            language = language,
+            onDismiss = { loanToViewDetails = null },
+            onRecordPaymentClick = { loanToPay = loan },
+            onEditLoan = { loanToEdit = it }
+        )
+    }
+
+    // Dedicated Wallet Statement / Details Sheet
+    accountToViewDetails?.let { account ->
+        val currentBalance = accountBalances[account.id] ?: 0.0
+        com.example.ui.dialogs.AccountDetailsDialog(
+            account = account,
+            currentBalance = currentBalance,
+            allTransactionDetails = transactionDetails,
+            language = language,
+            onDismiss = { accountToViewDetails = null },
+            onEditAccount = { acc -> accountToEdit = acc },
+            onTransferClick = { showTransferDialog = true },
+            onAddIncomeClick = { showAddTxType = TransactionType.INCOME },
+            onAddExpenseClick = { showAddTxType = TransactionType.EXPENSE },
+            onDeleteTransaction = { detail -> viewModel.deleteTransaction(detail.transaction) },
+            onDeleteAccount = { acc ->
+                viewModel.deleteAccount(acc)
+                accountToViewDetails = null
+                android.widget.Toast.makeText(
+                    context,
+                    if (isBn) "${acc.name} মুছে ফেলা হয়েছে" else "${acc.name} deleted",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    // Edit Wallet Dialog
+    accountToEdit?.let { account ->
+        com.example.ui.dialogs.EditAccountDialog(
+            account = account,
+            language = language,
+            onDismiss = { accountToEdit = null },
+            onSave = { updatedAccount ->
+                viewModel.updateAccount(updatedAccount)
+                accountToEdit = null
+                if (accountToViewDetails?.id == updatedAccount.id) {
+                    accountToViewDetails = updatedAccount
+                }
+            }
+        )
+    }
+
+    // Edit Loan Dialog
+    loanToEdit?.let { loan ->
+        com.example.ui.dialogs.EditLoanDialog(
+            loan = loan,
+            language = language,
+            onDismiss = { loanToEdit = null },
+            onSave = { updatedLoan ->
+                viewModel.updateLoan(updatedLoan)
+                loanToEdit = null
+                if (loanToViewDetails?.id == updatedLoan.id) {
+                    loanToViewDetails = updatedLoan
+                }
+            }
+        )
+    }
+
+    // Set Budget Sheet
+    if (showSetBudgetDialog) {
+        SetBudgetDialog(
+            categories = categories,
+            currentMonthYear = viewModel.currentMonthYear,
+            language = language,
+            onDismiss = { showSetBudgetDialog = false },
+            onSave = { categoryId, amount ->
+                viewModel.setBudget(
+                    categoryId = categoryId,
+                    monthYear = viewModel.currentMonthYear,
+                    amount = amount
+                )
+            }
+        )
+    }
+
+    // Add Savings Goal Sheet
+    if (showAddGoalDialog) {
+        AddSavingsGoalDialog(
+            language = language,
+            onDismiss = { showAddGoalDialog = false },
+            onSave = { name, nameBn, target ->
+                viewModel.addSavingsGoal(
+                    name = name,
+                    nameBn = nameBn,
+                    targetAmount = target
+                )
+            }
+        )
+    }
+    }
+
+    // Security & Biometric Settings Dialog
+    if (showSecurityDialog) {
+        SecurityDialog(
+            language = language,
+            isBiometricEnabled = isBiometricEnabled,
+            onBiometricToggled = { enabled ->
+                isBiometricEnabled = enabled
+            },
+            onLockNow = {
+                isAppLocked = true
+            },
+            onDismiss = { showSecurityDialog = false }
+        )
+    }
+
+    // Auto-Sync Hub (Real-time Bank/MFS Notification Sync)
+    if (showAutoSyncDialog) {
+        AutoSyncDialog(
+            language = language,
+            isListenerGranted = isListenerGranted,
+            pendingItems = pendingTransactions,
+            allPendingItems = allPendingTransactions,
+            accounts = accounts,
+            accountBalances = accountBalances,
+            categories = categories,
+            onApprovePending = { pending, accountId, categoryId, toAccountId, bypass, onResult ->
+                viewModel.approvePendingTransaction(
+                    pending = pending,
+                    accountId = accountId,
+                    categoryId = categoryId,
+                    toAccountId = toAccountId,
+                    bypassBalanceCheck = bypass,
+                    onResult = onResult
+                )
+            },
+            onReconcilePending = { pending, accountId, categoryId, onResult ->
+                viewModel.reconcileAndApprovePending(
+                    pending = pending,
+                    accountId = accountId,
+                    categoryId = categoryId,
+                    onResult = onResult
+                )
+            },
+            onDismissPending = { pending -> viewModel.dismissPendingTransaction(pending) },
+            onApproveAllMatched = { onDone -> viewModel.approveAllMatchedPending(onDone) },
+            onClearProcessed = { viewModel.clearProcessedPendingTransactions() },
+            onIngestRawMessage = { sender, body, onResult ->
+                viewModel.ingestRawBankMessage(sender, body, onResult)
+            },
+            onDismiss = { showAutoSyncDialog = false }
+        )
+    }
+}
+
+@Composable
+fun BudgetsAndReportsCombinedScreen(
+    budgets: List<com.example.data.model.Budget>,
+    savingsGoals: List<SavingsGoal>,
+    categories: List<com.example.data.model.Category>,
+    transactions: List<com.example.data.model.Transaction>,
+    accounts: List<Account>,
+    monthlySummary: com.example.ui.MonthlySummary,
+    currentMonthYear: String,
+    language: AppLanguage,
+    onSetBudgetClick: () -> Unit,
+    onAddGoalClick: () -> Unit,
+    onAdjustGoal: (SavingsGoal, Double) -> Unit,
+    onDeleteBudget: (com.example.data.model.Budget) -> Unit,
+    onDeleteGoal: (SavingsGoal) -> Unit
+) {
+    var subTab by remember { mutableStateOf(0) } // 0: Reports & CSV, 1: Budgets & Goals
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Sub-tabs row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .padding(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (subTab == 0) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable { subTab = 0 }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = Strings.reports(language),
+                    color = if (subTab == 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (subTab == 1) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable { subTab = 1 }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = Strings.budgetsAndGoals(language),
+                    color = if (subTab == 1) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+
+        if (subTab == 0) {
+            ReportsScreen(
+                monthlySummary = monthlySummary,
+                transactions = transactions,
+                categories = categories,
+                accounts = accounts,
+                language = language
+            )
+        } else {
+            BudgetsGoalsScreen(
+                budgets = budgets,
+                savingsGoals = savingsGoals,
+                categories = categories,
+                transactions = transactions,
+                currentMonthYear = currentMonthYear,
+                language = language,
+                onSetBudgetClick = onSetBudgetClick,
+                onAddGoalClick = onAddGoalClick,
+                onAdjustGoal = onAdjustGoal,
+                onDeleteBudget = onDeleteBudget,
+                onDeleteGoal = onDeleteGoal
+            )
+        }
+    }
+}
