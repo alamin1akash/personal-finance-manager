@@ -58,6 +58,7 @@ import com.example.data.model.FamilyMember
 import com.example.data.model.FamilyRole
 import com.example.data.model.MoneyRequest
 import com.example.data.model.MoneyRequestStatus
+import com.example.data.model.TransactionDetail
 import com.example.data.model.WalletOwnershipMode
 import com.example.domain.Money
 import com.example.ui.theme.EmeraldPrimary
@@ -75,6 +76,10 @@ internal fun FamilyDashboardContent(
     members: List<FamilyMember>,
     pendingInvitesCount: Int,
     accounts: List<Account>,
+    accountBalances: Map<Long, Double> = emptyMap(),
+    transactionDetails: List<TransactionDetail> = emptyList(),
+    hideBalances: Boolean = false,
+    activeGroupId: Long? = null,
     allowances: List<AllowanceRequest>,
     moneyRequests: List<MoneyRequest>,
     pendingOutboxCount: Int,
@@ -98,6 +103,19 @@ internal fun FamilyDashboardContent(
         it.status == MoneyRequestStatus.PENDING || it.status == MoneyRequestStatus.PARTIALLY_APPROVED
     }
     val pendingTotalCount = pendingAllowances.size + pendingMoneyReqs.size
+    val monthReport = FamilyReportCalculator.compute(
+        accounts = accounts,
+        accountBalances = accountBalances,
+        transactionDetails = transactionDetails,
+        allowances = allowances,
+        moneyRequests = moneyRequests,
+        members = members,
+        activeGroupId = activeGroupId,
+        period = FamilyReportPeriod.THIS_MONTH,
+        isBn = isBn
+    )
+    fun fmtFlow(poysha: Long): String =
+        if (hideBalances) "৳ ••••" else CurrencyFormatter.format(Money.fromPoysha(poysha), isBn)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Conflict Alert Banner (only shown when conflicts exist)
@@ -105,7 +123,7 @@ internal fun FamilyDashboardContent(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onOpenTab(5) }
+                    .clickable { onOpenTab(6) }
                     .testTag("family_conflict_alert"),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
@@ -160,7 +178,7 @@ internal fun FamilyDashboardContent(
                 } else {
                     if (isBn) "সদস্য ব্যবস্থাপনা" else "Manage group"
                 },
-                onClick = { onOpenTab(1) },
+                onClick = { onOpenTab(2) },
                 testTag = "family_kpi_members",
                 modifier = Modifier.weight(1f)
             )
@@ -170,7 +188,7 @@ internal fun FamilyDashboardContent(
                 value = if (isBn) CurrencyFormatter.toBengaliDigits(sharedCount.toString()) else sharedCount.toString(),
                 label = if (isBn) "শেয়ার্ড ওয়ালেট" else "Shared Wallets",
                 subtitle = if (isBn) "$privateCount টি প্রাইভেট সুরক্ষিত" else "$privateCount private isolated",
-                onClick = { onOpenTab(2) },
+                onClick = { onOpenTab(3) },
                 testTag = "family_kpi_wallets",
                 modifier = Modifier.weight(1f)
             )
@@ -187,7 +205,7 @@ internal fun FamilyDashboardContent(
                 } else {
                     if (isBn) "সব সম্পন্ন" else "All caught up"
                 },
-                onClick = { onOpenTab(3) },
+                onClick = { onOpenTab(4) },
                 testTag = "family_kpi_requests",
                 modifier = Modifier.weight(1f)
             )
@@ -201,10 +219,87 @@ internal fun FamilyDashboardContent(
                 } else {
                     if (isBn) "অফলাইন নিরাপদ" else "Offline safe"
                 },
-                onClick = { onOpenTab(4) },
+                onClick = { onOpenTab(5) },
                 testTag = "family_kpi_sync",
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        // This Month Inflow / Outflow & Reports Shortcut Card
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenTab(1) }
+                .testTag("family_dashboard_report_card"),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isBn) "এই মাসের ইনফ্লো ও আউটফ্লো" else "This Month Inflow & Outflow",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(onClick = { onOpenTab(1) }) {
+                        Text(if (isBn) "রিপোর্ট ও ইতিহাস" else "Full Report")
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(IncomeGreen.copy(alpha = 0.1f))
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = if (isBn) "ইনফ্লো" else "Inflow",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = fmtFlow(monthReport.totalInflowPoysha),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = IncomeGreen
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ExpenseRed.copy(alpha = 0.1f))
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = if (isBn) "আউটফ্লো" else "Outflow",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = fmtFlow(monthReport.totalOutflowPoysha),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ExpenseRed
+                        )
+                    }
+                }
+                Text(
+                    text = if (isBn) {
+                        "নেট ফ্লো: ${fmtFlow(monthReport.netFlowPoysha)} • ${monthReport.historyEntries.size} টি লেনদেন (PRIVATE বাদে)"
+                    } else {
+                        "Net: ${fmtFlow(monthReport.netFlowPoysha)} • ${monthReport.historyEntries.size} family entries (PRIVATE excluded)"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         // Quick Actions Card
@@ -244,7 +339,7 @@ internal fun FamilyDashboardContent(
                         icon = Icons.AutoMirrored.Filled.Send,
                         label = if (isBn) "অ্যালাউন্স" else "Allowance",
                         tint = LoanOrange,
-                        onClick = { if (hasActiveFamily && activeMembers.isNotEmpty()) onSendAllowance() else onOpenTab(3) },
+                        onClick = { if (hasActiveFamily && activeMembers.isNotEmpty()) onSendAllowance() else onOpenTab(4) },
                         testTag = "family_qa_allowance",
                         modifier = Modifier.weight(1f)
                     )
@@ -264,7 +359,7 @@ internal fun FamilyDashboardContent(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onOpenTab(4) }
+                .clickable { onOpenTab(5) }
                 .testTag("family_account_status_card"),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -354,7 +449,7 @@ internal fun FamilyDashboardContent(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(onClick = { onOpenTab(1) }) {
+                    TextButton(onClick = { onOpenTab(2) }) {
                         Text(if (isBn) "সব দেখুন" else "View All")
                     }
                 }
@@ -477,7 +572,7 @@ internal fun FamilyDashboardContent(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
-                        TextButton(onClick = { onOpenTab(3) }) {
+                        TextButton(onClick = { onOpenTab(4) }) {
                             Text(if (isBn) "দেখুন" else "Review")
                         }
                     }

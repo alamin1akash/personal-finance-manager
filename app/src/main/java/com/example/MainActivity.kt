@@ -100,11 +100,17 @@ import com.example.ui.theme.IncomeGreen
 import com.example.util.AppLanguage
 import com.example.util.AutoSyncManager
 import com.example.util.BiometricAuthManager
+import com.example.ui.AdminViewModel
 import com.example.ui.FamilySyncViewModel
+import com.example.ui.screens.AdminConsoleScreen
+import com.example.ui.screens.FamilyEntryAction
 import com.example.ui.screens.FamilyHubScreen
+import com.example.ui.screens.WelcomeAccessScreen
 import com.example.util.Strings
 
 enum class AppScreen {
+    WELCOME,
+    ADMIN_CONSOLE,
     DASHBOARD,
     ACCOUNTS,
     TRANSACTIONS,
@@ -118,6 +124,7 @@ class MainActivity : FragmentActivity() {
 
     private val viewModel: FinanceViewModel by viewModels()
     private val familyViewModel: FamilySyncViewModel by viewModels()
+    private val adminViewModel: AdminViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,7 +137,11 @@ class MainActivity : FragmentActivity() {
                 themeMode = themeMode,
                 isBengali = language == AppLanguage.BN
             ) {
-                MainApp(viewModel = viewModel, familyViewModel = familyViewModel)
+                MainApp(
+                    viewModel = viewModel,
+                    familyViewModel = familyViewModel,
+                    adminViewModel = adminViewModel
+                )
             }
         }
     }
@@ -138,9 +149,14 @@ class MainActivity : FragmentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
-    var currentScreen by remember { mutableStateOf(AppScreen.DASHBOARD) }
+fun MainApp(
+    viewModel: FinanceViewModel,
+    familyViewModel: FamilySyncViewModel,
+    adminViewModel: AdminViewModel
+) {
+    var currentScreen by remember { mutableStateOf(AppScreen.WELCOME) }
     var reportsInitialSubTab by remember { mutableStateOf(0) }
+    var familyInitialTab by remember { mutableStateOf(0) }
 
     // Dialog state
     var showAddTxType by remember { mutableStateOf<TransactionType?>(null) }
@@ -209,16 +225,19 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
 
     val isBn = language == AppLanguage.BN
 
+    val isPortalScreen = currentScreen == AppScreen.WELCOME || currentScreen == AppScreen.ADMIN_CONSOLE
+
     if (isAppLocked) {
         BiometricLockScreen(
             language = language,
             onUnlocked = { isAppLocked = false }
         )
     } else {
-        // BackHandler: return to Settings from its sub-screens, otherwise Home
-        if (currentScreen != AppScreen.DASHBOARD) {
+        // BackHandler: keep navigation predictable across Welcome, Admin Console, Settings sub-screens, and tabs
+        if (currentScreen != AppScreen.DASHBOARD && currentScreen != AppScreen.WELCOME) {
             BackHandler {
                 currentScreen = when (currentScreen) {
+                    AppScreen.ADMIN_CONSOLE -> AppScreen.WELCOME
                     AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS -> AppScreen.SETTINGS
                     else -> AppScreen.DASHBOARD
                 }
@@ -227,6 +246,7 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
 
         Scaffold(
         topBar = {
+            if (!isPortalScreen) {
             TopAppBar(
                 title = {
                     Column {
@@ -335,8 +355,10 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             )
+            }
         },
         bottomBar = {
+            if (!isPortalScreen) {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 3.dp
@@ -377,6 +399,7 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                     modifier = Modifier.testTag("nav_settings")
                 )
             }
+            }
         }
     ) { innerPadding ->
         Box(
@@ -393,6 +416,28 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                 label = "main_screen_transition"
             ) { screen ->
                 when (screen) {
+                    AppScreen.WELCOME -> WelcomeAccessScreen(
+                        adminViewModel = adminViewModel,
+                        language = language,
+                        onToggleLanguage = { viewModel.toggleLanguage() },
+                        onFamilyAction = { action ->
+                            familyInitialTab = when (action) {
+                                FamilyEntryAction.CREATE_FAMILY -> 2
+                                FamilyEntryAction.OWNER_LOGIN -> 5
+                                FamilyEntryAction.JOIN_FAMILY -> 2
+                            }
+                            currentScreen = AppScreen.FAMILY
+                        },
+                        onContinuePersonal = { currentScreen = AppScreen.DASHBOARD },
+                        onAdminAuthorized = { currentScreen = AppScreen.ADMIN_CONSOLE }
+                    )
+
+                    AppScreen.ADMIN_CONSOLE -> AdminConsoleScreen(
+                        adminViewModel = adminViewModel,
+                        language = language,
+                        onExitToWelcome = { currentScreen = AppScreen.WELCOME }
+                    )
+
                     AppScreen.DASHBOARD -> DashboardScreen(
                         totalBalance = totalBalance,
                         monthlySummary = monthlySummary,
@@ -498,17 +543,23 @@ fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
                             currentScreen = AppScreen.BUDGETS_AND_REPORTS
                         },
                         onOpenReviewInbox = { showAutoSyncDialog = true },
-                        onOpenFamily = { currentScreen = AppScreen.FAMILY },
+                        onOpenFamily = {
+                            familyInitialTab = 0
+                            currentScreen = AppScreen.FAMILY
+                        },
                         onOpenSecurity = { showSecurityDialog = true },
-                        onOpenBackupRestore = { showBackupRestoreDialog = true }
+                        onOpenBackupRestore = { showBackupRestoreDialog = true },
+                        onOpenWelcome = { currentScreen = AppScreen.WELCOME }
                     )
 
                     AppScreen.FAMILY -> FamilyHubScreen(
                         familyViewModel = familyViewModel,
                         accounts = accounts,
                         accountBalances = accountBalances,
+                        transactionDetails = transactionDetails,
                         hideBalances = hideBalances,
-                        language = language
+                        language = language,
+                        initialTab = familyInitialTab
                     )
                 }
             }

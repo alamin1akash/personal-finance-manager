@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
@@ -87,6 +88,7 @@ fun SettingsScreen(
     onOpenFamily: () -> Unit = {},
     onOpenSecurity: () -> Unit,
     onOpenBackupRestore: () -> Unit,
+    onOpenWelcome: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -360,6 +362,15 @@ fun SettingsScreen(
                     subtitle = if (isBn) "AES-256-GCM পাসওয়ার্ড-সুরক্ষিত অফলাইন ফাইল" else "AES-256-GCM encrypted offline .fmbak file",
                     onClick = onOpenBackupRestore,
                     testTag = "settings_open_backup"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.AdminPanelSettings,
+                    iconTint = EmeraldPrimary,
+                    title = if (isBn) "অ্যাক্সেস পোর্টাল ও অ্যাডমিন লগইন" else "Access Portal & Admin Login",
+                    subtitle = if (isBn) "স্বাগতম স্ক্রিন, ফ্যামিলি অ্যাক্সেস ও সুপার অ্যাডমিন" else "Welcome screen, Family access & Super Admin",
+                    onClick = onOpenWelcome,
+                    testTag = "settings_open_welcome"
                 )
             }
         }

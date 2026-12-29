@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude hardware-bound auth session vault from Android Auto Backup (pre-API 31) -->
+    <!-- Exclude hardware-bound auth & admin session vaults from Android Auto Backup (pre-API 31) -->
     <exclude domain="sharedpref" path="finance_manager_auth_vault.xml" />
+    <exclude domain="sharedpref" path="finance_manager_admin_vault.xml" />
 </full-backup-content>

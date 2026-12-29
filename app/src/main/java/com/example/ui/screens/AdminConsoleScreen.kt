@@ -1,0 +1,519 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.cloud.AdminAuthState
+import com.example.domain.Money
+import com.example.ui.AdminViewModel
+import com.example.ui.theme.DeepNavy
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.EmeraldPrimaryBright
+import com.example.ui.theme.ExpenseRed
+import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.LoanOrange
+import com.example.ui.theme.TransferBlue
+import com.example.util.AppLanguage
+import com.example.util.CurrencyFormatter
+
+@Composable
+fun AdminConsoleScreen(
+    adminViewModel: AdminViewModel,
+    language: AppLanguage,
+    onExitToWelcome: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isBn = language == AppLanguage.BN
+    val authState by adminViewModel.authState.collectAsStateWithLifecycle()
+    val isLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
+    val statusMessage by adminViewModel.statusMessage.collectAsStateWithLifecycle()
+    val systemStatus by adminViewModel.systemStatus.collectAsStateWithLifecycle()
+    val families by adminViewModel.families.collectAsStateWithLifecycle()
+    val selectedOverview by adminViewModel.selectedOverview.collectAsStateWithLifecycle()
+    val auditLogs by adminViewModel.auditLogs.collectAsStateWithLifecycle()
+
+    var activeTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Families, 2: Audit Log
+
+    LaunchedEffect(Unit) {
+        adminViewModel.refreshDashboard()
+    }
+
+    BackHandler {
+        if (selectedOverview != null) {
+            adminViewModel.clearSelectedFamily()
+        } else {
+            onExitToWelcome()
+        }
+    }
+
+    val tabs = if (isBn) {
+        listOf("সিস্টেম ওভারভিউ", "সব পরিবার", "অডিট লগ")
+    } else {
+        listOf("Overview", "Families", "Audit Log")
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 16.dp)
+            .testTag("admin_console_screen"),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Super Admin Header Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(DeepNavy, Color(0xFF1E3A5F), EmeraldPrimary)))
+                        .padding(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                IconButton(onClick = onExitToWelcome) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                }
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isBn) "সুপার অ্যাডমিন কনসোল" else "Super Admin Console",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                    val emailLabel = (authState as? AdminAuthState.Authorized)?.emailMasked ?: "Verifying..."
+                                    Text(
+                                        text = "SUPER_ADMIN • $emailLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                            Row {
+                                IconButton(onClick = { adminViewModel.refreshDashboard() }, modifier = Modifier.testTag("admin_refresh_button")) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color.White)
+                                }
+                                IconButton(
+                                    onClick = { adminViewModel.signOut(onSignedOut = onExitToWelcome) },
+                                    modifier = Modifier.testTag("admin_signout_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign Out", tint = Color.White)
+                                }
+                            }
+                        }
+
+                        Surface(
+                            color = Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isBn) {
+                                        "স্বচ্ছতা নীতি: প্রতিটি অ্যাডমিন প্রবেশ ও পরিবর্তন অপরিবর্তনীয় অডিট লগে সংরক্ষিত হয়।"
+                                    } else {
+                                        "All admin views & changes are recorded in immutable server audit logs."
+                                    },
+                                    fontSize = 11.sp,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        if (!statusMessage.isNullOrBlank()) {
+                            Surface(
+                                color = Color.White.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(statusMessage.orEmpty(), color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { adminViewModel.clearMessage() }) {
+                                        Text("OK", color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isLoading) {
+            item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+        }
+
+        if (authState !is AdminAuthState.Authorized) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (isBn) "অ্যাডমিন অনুমোদন নেই" else "Admin Authorization Required",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            text = when (val s = authState) {
+                                is AdminAuthState.Denied -> s.message
+                                is AdminAuthState.NotConfigured -> s.reason
+                                else -> if (isBn) "অনুগ্রহ করে SUPER_ADMIN হিসেবে পুনরায় লগইন করুন।" else "Please sign in with a verified SUPER_ADMIN account."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Button(onClick = onExitToWelcome) {
+                            Text(if (isBn) "লগইন স্ক্রিনে ফিরুন" else "Return to Welcome Screen")
+                        }
+                    }
+                }
+            }
+        } else {
+            // Console Tabs
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tabs.forEachIndexed { idx, label ->
+                        FilterChip(
+                            selected = activeTab == idx,
+                            onClick = {
+                                activeTab = idx
+                                if (idx != 1) adminViewModel.clearSelectedFamily()
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("admin_tab_$idx")
+                        )
+                    }
+                }
+            }
+
+            when (activeTab) {
+                0 -> {
+                    item {
+                        val s = systemStatus
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AdminKpiCard(Icons.Default.Group, EmeraldPrimary, (s?.totalFamilies ?: 0L).toString(), if (isBn) "নিবন্ধিত পরিবার" else "Families", Modifier.weight(1f))
+                                AdminKpiCard(Icons.Default.CheckCircle, TransferBlue, (s?.totalProfiles ?: 0L).toString(), if (isBn) "ইউজার প্রোফাইল" else "Profiles", Modifier.weight(1f))
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AdminKpiCard(Icons.Default.Devices, IncomeGreen, (s?.activeDevices ?: 0L).toString(), if (isBn) "সক্রিয় ডিভাইস" else "Active Devices", Modifier.weight(1f))
+                                AdminKpiCard(Icons.Default.Block, ExpenseRed, (s?.revokedDevices ?: 0L).toString(), if (isBn) "রিভোকড ডিভাইস" else "Revoked Devices", Modifier.weight(1f))
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AdminKpiCard(Icons.Default.AccountBalanceWallet, LoanOrange, ((s?.pendingAllowances ?: 0L) + (s?.pendingRequests ?: 0L)).toString(), if (isBn) "অপেক্ষমান অনুরোধ" else "Pending Flow", Modifier.weight(1f))
+                                AdminKpiCard(Icons.Default.History, DeepNavy, (s?.adminAuditCount ?: 0L).toString(), if (isBn) "অডিট রেকর্ড" else "Audit Records", Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    val overview = selectedOverview
+                    if (overview == null) {
+                        if (families.isEmpty()) {
+                            item {
+                                Text(
+                                    text = if (isBn) "কোনো নিবন্ধিত পরিবার পাওয়া যায়নি।" else "No registered families found yet.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        } else {
+                            items(families, key = { it.id }) { fam ->
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { adminViewModel.openFamilyOverview(fam.id) }
+                                        .testTag("admin_family_${fam.id}"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(fam.name, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = "Owner: ${fam.ownerName} • ${fam.activeMemberCount} member(s) • ${fam.sharedWalletCount} wallet(s)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = CurrencyFormatter.format(Money.fromPoysha(fam.sharedBalancePoysha), isBn),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = EmeraldPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        item {
+                            OutlinedButton(onClick = { adminViewModel.clearSelectedFamily() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (isBn) "সব পরিবারে ফিরুন" else "All Families")
+                            }
+                        }
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(overview.familyName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Tx: ${overview.transactionCount} • Pending Allowances: ${overview.pendingAllowances} • Requests: ${overview.pendingRequests}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Text(if (isBn) "সদস্য ব্যবস্থাপনা" else "Members & Access Restrictions", fontWeight = FontWeight.Bold)
+                        }
+                        items(overview.members, key = { it.memberId }) { m ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(m.displayName, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = "${m.role} • ${m.status}${if (m.isRestricted) " • RESTRICTED" else ""}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (m.isRestricted) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (m.status == "ACTIVE") {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf("OWNER", "ADMIN", "MEMBER").forEach { role ->
+                                                FilterChip(
+                                                    selected = m.role == role,
+                                                    onClick = { adminViewModel.updateMemberRole(overview.familyId, m.userId, role) },
+                                                    label = { Text(role, fontSize = 11.sp) }
+                                                )
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    adminViewModel.setUserRestriction(
+                                                        familyId = overview.familyId,
+                                                        targetUserId = m.userId,
+                                                        restricted = !m.isRestricted,
+                                                        reason = if (m.isRestricted) "Restored by SUPER_ADMIN" else "Restricted by SUPER_ADMIN"
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(if (m.isRestricted) "Restore Access" else "Restrict User")
+                                            }
+                                            TextButton(
+                                                onClick = { adminViewModel.removeMember(overview.familyId, m.userId) }
+                                            ) {
+                                                Text("Remove", color = ExpenseRed)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Text(if (isBn) "অনুমোদিত পরিবার ওয়ালেট" else "Authorized Family Wallets", fontWeight = FontWeight.Bold)
+                        }
+                        items(overview.wallets, key = { it.id }) { w ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(w.name, fontWeight = FontWeight.SemiBold)
+                                        Text("${w.accountType} • ${w.ownershipMode}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(
+                                        text = CurrencyFormatter.format(Money.fromPoysha(w.balancePoysha), isBn),
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    if (auditLogs.isEmpty()) {
+                        item {
+                            Text(
+                                text = if (isBn) "এখনো কোনো অ্যাডমিন অডিট লগ নেই।" else "No admin audit logs recorded yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    } else {
+                        items(auditLogs, key = { it.id }) { log ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(log.action, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = DeepNavy)
+                                        Text(log.createdAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(log.summary, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        text = "By: ${log.adminName}" + if (log.targetFamilyName.isNotBlank()) " • Family: ${log.targetFamilyName}" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminKpiCard(
+    icon: ImageVector,
+    tint: Color,
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Box(
+                modifier = Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

@@ -77,6 +77,7 @@ import com.example.data.model.FamilyRole
 import com.example.data.model.MoneyRequest
 import com.example.data.model.MoneyRequestStatus
 import com.example.data.model.SyncOutboxItem
+import com.example.data.model.TransactionDetail
 import com.example.data.model.WalletGranularPermission
 import com.example.data.model.WalletOwnershipMode
 import com.example.domain.Money
@@ -108,12 +109,14 @@ fun FamilyHubScreen(
     familyViewModel: FamilySyncViewModel,
     accounts: List<Account>,
     accountBalances: Map<Long, Double> = emptyMap(),
+    transactionDetails: List<TransactionDetail> = emptyList(),
     hideBalances: Boolean = false,
     language: AppLanguage,
+    initialTab: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     val authState by familyViewModel.authState.collectAsStateWithLifecycle()
     val syncBadge by familyViewModel.syncBadgeState.collectAsStateWithLifecycle()
@@ -148,9 +151,9 @@ fun FamilyHubScreen(
     var conflictToReview by remember { mutableStateOf<SyncOutboxItem?>(null) }
 
     val tabs = if (isBn) {
-        listOf("ড্যাশবোর্ড", "সদস্য", "অনুমতি", "অ্যালাউন্স", "সিঙ্ক ও অ্যাকাউন্ট", "ডিভাইস")
+        listOf("ড্যাশবোর্ড", "রিপোর্ট ও খরচ", "সদস্য", "অনুমতি", "অ্যালাউন্স", "সিঙ্ক ও অ্যাকাউন্ট", "ডিভাইস")
     } else {
-        listOf("Dashboard", "Members", "Permissions", "Allowances", "Sync & Auth", "Devices")
+        listOf("Dashboard", "Reports", "Members", "Permissions", "Allowances", "Sync & Auth", "Devices")
     }
     val activeGroup = familyGroups.firstOrNull { it.id == activeGroupId }
     val activeMembersCount = members.count { it.isActive }
@@ -305,7 +308,7 @@ fun FamilyHubScreen(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
                         label = {
-                            val badge = if (idx == 5 && conflicts.isNotEmpty()) " (${conflicts.size})" else ""
+                            val badge = if (idx == 6 && conflicts.isNotEmpty()) " (${conflicts.size})" else ""
                             Text(label + badge)
                         },
                         modifier = Modifier.testTag("family_tab_$idx")
@@ -323,6 +326,10 @@ fun FamilyHubScreen(
                         members = members,
                         pendingInvitesCount = pendingInvitesCount,
                         accounts = accounts,
+                        accountBalances = accountBalances,
+                        transactionDetails = transactionDetails,
+                        hideBalances = hideBalances,
+                        activeGroupId = activeGroupId,
                         allowances = allAllowances,
                         moneyRequests = allMoneyRequests,
                         pendingOutboxCount = pendingOutboxCount,
@@ -348,7 +355,24 @@ fun FamilyHubScreen(
                 }
             }
 
-            4 -> {
+            1 -> {
+                item {
+                    FamilyReportsContent(
+                        familyName = activeGroup?.name ?: if (isBn) "ফ্যামিলি" else "Family",
+                        activeGroupId = activeGroupId,
+                        accounts = accounts,
+                        accountBalances = accountBalances,
+                        transactionDetails = transactionDetails,
+                        allowances = allAllowances,
+                        moneyRequests = allMoneyRequests,
+                        members = members,
+                        hideBalances = hideBalances,
+                        language = language
+                    )
+                }
+            }
+
+            5 -> {
                 item {
                     EmailAuthCard(
                         authState = authState,
@@ -410,7 +434,7 @@ fun FamilyHubScreen(
                 }
             }
 
-            1 -> {
+            2 -> {
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -536,7 +560,7 @@ fun FamilyHubScreen(
                 }
             }
 
-            2 -> {
+            3 -> {
                 item {
                     Text(
                         text = if (isBn) {
@@ -630,7 +654,7 @@ fun FamilyHubScreen(
                 }
             }
 
-            3 -> {
+            4 -> {
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -728,7 +752,7 @@ fun FamilyHubScreen(
                 }
             }
 
-            5 -> {
+            6 -> {
                 if (conflicts.isNotEmpty()) {
                     item {
                         Text(if (isBn) "কনফ্লিক্ট পর্যালোচনা প্রয়োজন" else "Conflicts Needing Review", fontWeight = FontWeight.Bold, color = ExpenseRed)
