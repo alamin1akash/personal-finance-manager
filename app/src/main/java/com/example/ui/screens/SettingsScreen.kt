@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -81,6 +82,7 @@ fun SettingsScreen(
     onOpenLoans: () -> Unit,
     onOpenBudgets: () -> Unit,
     onOpenReviewInbox: () -> Unit,
+    onOpenFamily: () -> Unit = {},
     onOpenSecurity: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     modifier: Modifier = Modifier
@@ -306,6 +308,15 @@ fun SettingsScreen(
                     badgeCount = pendingReviewCount,
                     onClick = onOpenReviewInbox,
                     testTag = "settings_open_review_inbox"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.Group,
+                    iconTint = EmeraldPrimary,
+                    title = if (isBn) "ফ্যামিলি ও ক্লাউড সিঙ্ক" else "Family & Cloud Sync",
+                    subtitle = if (isBn) "শেয়ার্ড ওয়ালেট, অনুমতি, অ্যালাউন্স ও সিঙ্ক" else "Shared wallets, 8-flag perms, allowances & sync",
+                    onClick = onOpenFamily,
+                    testTag = "settings_open_family"
                 )
             }
         }

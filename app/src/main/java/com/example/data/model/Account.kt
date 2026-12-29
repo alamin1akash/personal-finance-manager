@@ -11,6 +11,12 @@ enum class AccountType {
     OTHER
 }
 
+enum class WalletOwnershipMode {
+    PRIVATE,
+    SHARED,
+    FAMILY
+}
+
 @Entity(tableName = "accounts")
 data class Account(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -24,5 +30,8 @@ data class Account(
     val openingBalanceDate: Long = System.currentTimeMillis(),
     val createdAt: Long = System.currentTimeMillis(),
     val last4Digits: String = "",
-    val senderKeywords: String = ""
+    val senderKeywords: String = "",
+    val ownershipMode: WalletOwnershipMode = WalletOwnershipMode.PRIVATE,
+    val remoteId: String? = null,
+    val ownerUserId: String? = null
 )

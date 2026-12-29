@@ -129,15 +129,26 @@ class FinanceRepository(
         return ld.insertJournalWithLines(reversalDraft.entry, reversalDraft.lines)
     }
 
+    private val syncOutboxDeviceId: String = "local-device"
+    var isCloudSyncEnabledProvider: () -> Boolean = { false }
+
     private suspend fun enqueueOutbox(entityType: String, entityId: Long, operation: String, summary: String) {
+        // Defense-in-depth: NEVER enqueue raw notification/SMS snippets for cloud upload.
+        if (entityType == "PENDING_TRANSACTION" || entityType == "NOTIFICATION_SNIPPET" || entityType == "RAW_SMS") {
+            return
+        }
         val ld = ledgerDao ?: return
+        val status = if (isCloudSyncEnabledProvider()) SyncStatus.PENDING_SYNC else SyncStatus.LOCAL_ONLY
         ld.insertOutboxItem(
             SyncOutboxItem(
                 entityType = entityType,
                 entityId = entityId,
                 operation = operation,
                 payloadJson = """{"type":"$entityType","id":$entityId,"op":"$operation","summary":"${escapeJson(summary)}"}""",
-                syncStatus = SyncStatus.LOCAL_ONLY
+                syncStatus = status,
+                operationId = java.util.UUID.randomUUID().toString(),
+                deviceId = syncOutboxDeviceId,
+                localVersion = 1
             )
         )
     }

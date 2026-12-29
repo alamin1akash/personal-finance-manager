@@ -15,18 +15,24 @@ import com.example.data.model.Budget
 import com.example.data.model.Category
 import com.example.data.model.CategoryType
 import com.example.data.model.FamilyGroup
+import com.example.data.model.FamilyInvitation
 import com.example.data.model.FamilyMember
 import com.example.data.model.JournalEntry
 import com.example.data.model.JournalLine
 import com.example.data.model.Loan
 import com.example.data.model.LoanPayment
+import com.example.data.model.MoneyRequest
 import com.example.data.model.PendingTransaction
+import com.example.data.model.PermissionAuditLog
+import com.example.data.model.RegisteredDevice
 import com.example.data.model.SavingsGoal
 import com.example.data.model.SharedWalletPermission
 import com.example.data.model.SubCategory
+import com.example.data.model.SyncCursor
 import com.example.data.model.SyncOutboxItem
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionRevision
+import com.example.data.model.WalletGranularPermission
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,9 +55,15 @@ import kotlinx.coroutines.launch
         FamilyGroup::class,
         FamilyMember::class,
         SharedWalletPermission::class,
-        AllowanceRequest::class
+        AllowanceRequest::class,
+        WalletGranularPermission::class,
+        PermissionAuditLog::class,
+        MoneyRequest::class,
+        FamilyInvitation::class,
+        SyncCursor::class,
+        RegisteredDevice::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -298,6 +310,166 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Safely extend accounts for PRIVATE / SHARED / FAMILY ownership metadata
+                db.execSQL("ALTER TABLE accounts ADD COLUMN ownershipMode TEXT NOT NULL DEFAULT 'PRIVATE'")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN remoteId TEXT")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN ownerUserId TEXT")
+
+                // Safely extend sync_outbox for idempotency, device attribution & conflict tracking
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN operationId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN userId TEXT")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN deviceId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN localVersion INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN serverVersion INTEGER")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN conflictJson TEXT")
+                // Backfill unique operationId for any pre-existing v5 outbox rows
+                db.execSQL("UPDATE sync_outbox SET operationId = 'legacy-' || id WHERE operationId = ''")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_operationId` ON `sync_outbox` (`operationId`)"
+                )
+
+                // Safely extend allowance_requests for atomic double-entry posting linkage
+                db.execSQL("ALTER TABLE allowance_requests ADD COLUMN remoteId TEXT")
+                db.execSQL("ALTER TABLE allowance_requests ADD COLUMN sourceWalletId INTEGER")
+                db.execSQL("ALTER TABLE allowance_requests ADD COLUMN destinationWalletId INTEGER")
+                db.execSQL("ALTER TABLE allowance_requests ADD COLUMN postedTransactionId INTEGER")
+
+                // Granular 8-flag independent wallet permissions
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `wallet_granular_permissions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `walletAccountId` INTEGER NOT NULL,
+                        `memberId` INTEGER NOT NULL,
+                        `viewBalance` INTEGER NOT NULL,
+                        `viewTransactions` INTEGER NOT NULL,
+                        `addTransactions` INTEGER NOT NULL,
+                        `editTransactions` INTEGER NOT NULL,
+                        `approveTransactions` INTEGER NOT NULL,
+                        `spend` INTEGER NOT NULL,
+                        `transfer` INTEGER NOT NULL,
+                        `manageSharing` INTEGER NOT NULL,
+                        `monthlyLimitPoysha` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `grantedByMemberId` INTEGER,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_wallet_granular_permissions_walletAccountId_memberId` ON `wallet_granular_permissions` (`walletAccountId`, `memberId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_wallet_granular_permissions_memberId` ON `wallet_granular_permissions` (`memberId`)"
+                )
+
+                // Immutable permission / membership / device audit log
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `permission_audit_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `familyGroupId` INTEGER,
+                        `actorName` TEXT NOT NULL,
+                        `action` TEXT NOT NULL,
+                        `targetType` TEXT NOT NULL,
+                        `targetId` INTEGER,
+                        `summary` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_permission_audit_logs_familyGroupId` ON `permission_audit_logs` (`familyGroupId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_permission_audit_logs_createdAt` ON `permission_audit_logs` (`createdAt`)"
+                )
+
+                // Money / transfer requests with partial approval support
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `money_requests` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `familyGroupId` INTEGER NOT NULL,
+                        `requesterMemberId` INTEGER NOT NULL,
+                        `payerMemberId` INTEGER NOT NULL,
+                        `targetWalletId` INTEGER,
+                        `requestedAmountPoysha` INTEGER NOT NULL,
+                        `approvedAmountPoysha` INTEGER NOT NULL,
+                        `remainingAmountPoysha` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `remoteId` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `resolvedAt` INTEGER,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_money_requests_familyGroupId` ON `money_requests` (`familyGroupId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_money_requests_status` ON `money_requests` (`status`)"
+                )
+
+                // Family invitations (unique code + QR + expiry + single-use)
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `family_invitations` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `familyGroupId` INTEGER NOT NULL,
+                        `code` TEXT NOT NULL,
+                        `qrPayload` TEXT NOT NULL,
+                        `role` TEXT NOT NULL,
+                        `createdByMemberId` INTEGER,
+                        `singleUse` INTEGER NOT NULL,
+                        `expiresAt` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `acceptedByName` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `resolvedAt` INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_family_invitations_familyGroupId` ON `family_invitations` (`familyGroupId`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_family_invitations_code` ON `family_invitations` (`code`)"
+                )
+
+                // Delta sync cursors
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_cursors` (
+                        `resourceName` TEXT NOT NULL PRIMARY KEY,
+                        `cursorEpochMs` INTEGER NOT NULL,
+                        `cursorToken` TEXT NOT NULL,
+                        `lastSyncedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+
+                // Registered sync devices
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `registered_devices` (
+                        `deviceId` TEXT NOT NULL PRIMARY KEY,
+                        `deviceName` TEXT NOT NULL,
+                        `lastSyncAt` INTEGER NOT NULL,
+                        `lastActiveAt` INTEGER NOT NULL,
+                        `isRevoked` INTEGER NOT NULL,
+                        `isCurrentDevice` INTEGER NOT NULL,
+                        `revokedAt` INTEGER
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -305,7 +477,13 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "personal_finance_manager.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
+                    )
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .addCallback(DatabaseCallback(scope))
                     .build()

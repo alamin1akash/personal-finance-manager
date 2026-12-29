@@ -99,6 +99,8 @@ import com.example.ui.theme.IncomeGreen
 import com.example.util.AppLanguage
 import com.example.util.AutoSyncManager
 import com.example.util.BiometricAuthManager
+import com.example.ui.FamilySyncViewModel
+import com.example.ui.screens.FamilyHubScreen
 import com.example.util.Strings
 
 enum class AppScreen {
@@ -107,12 +109,14 @@ enum class AppScreen {
     TRANSACTIONS,
     BUDGETS_AND_REPORTS,
     SETTINGS,
-    LOANS
+    LOANS,
+    FAMILY
 }
 
 class MainActivity : FragmentActivity() {
 
     private val viewModel: FinanceViewModel by viewModels()
+    private val familyViewModel: FamilySyncViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,7 +129,7 @@ class MainActivity : FragmentActivity() {
                 themeMode = themeMode,
                 isBengali = language == AppLanguage.BN
             ) {
-                MainApp(viewModel = viewModel)
+                MainApp(viewModel = viewModel, familyViewModel = familyViewModel)
             }
         }
     }
@@ -133,7 +137,7 @@ class MainActivity : FragmentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainApp(viewModel: FinanceViewModel) {
+fun MainApp(viewModel: FinanceViewModel, familyViewModel: FamilySyncViewModel) {
     var currentScreen by remember { mutableStateOf(AppScreen.DASHBOARD) }
     var reportsInitialSubTab by remember { mutableStateOf(0) }
 
@@ -226,6 +230,7 @@ fun MainApp(viewModel: FinanceViewModel) {
                             Text(
                                 text = when (currentScreen) {
                                     AppScreen.LOANS -> Strings.loansAndDebts(language)
+                                    AppScreen.FAMILY -> if (isBn) "ফ্যামিলি ও সিঙ্ক" else "Family & Sync"
                                     else -> Strings.appName(language)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
@@ -363,7 +368,7 @@ fun MainApp(viewModel: FinanceViewModel) {
                     modifier = Modifier.testTag("nav_reports")
                 )
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.LOANS,
+                    selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.LOANS || currentScreen == AppScreen.FAMILY,
                     onClick = { currentScreen = AppScreen.SETTINGS },
                     icon = { Icon(Icons.Default.Settings, contentDescription = Strings.navSettings(language)) },
                     label = { Text(Strings.navSettings(language), fontSize = 11.sp, maxLines = 1) },
@@ -487,8 +492,15 @@ fun MainApp(viewModel: FinanceViewModel) {
                             currentScreen = AppScreen.BUDGETS_AND_REPORTS
                         },
                         onOpenReviewInbox = { showAutoSyncDialog = true },
+                        onOpenFamily = { currentScreen = AppScreen.FAMILY },
                         onOpenSecurity = { showSecurityDialog = true },
                         onOpenBackupRestore = { showBackupRestoreDialog = true }
+                    )
+
+                    AppScreen.FAMILY -> FamilyHubScreen(
+                        familyViewModel = familyViewModel,
+                        accounts = accounts,
+                        language = language
                     )
                 }
             }
