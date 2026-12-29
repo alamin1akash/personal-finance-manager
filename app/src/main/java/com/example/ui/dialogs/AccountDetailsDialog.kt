@@ -80,6 +80,13 @@ import com.example.util.Strings
 
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.Palette
+import com.example.ui.components.ThemedCardSurface
+import com.example.ui.components.cardContentColor
+import com.example.ui.components.cardSecondaryContentColor
+import com.example.ui.theme.CardMaterialStyle
+import com.example.ui.theme.LocalDynamicTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,7 +105,9 @@ fun AccountDetailsDialog(
     onArchiveAccount: ((Account) -> Unit)? = null,
     onEditTransaction: ((TransactionDetail) -> Unit)? = null,
     allLoans: List<Loan> = emptyList(),
-    allLoanPayments: List<LoanPayment> = emptyList()
+    allLoanPayments: List<LoanPayment> = emptyList(),
+    customCardStyle: CardMaterialStyle? = null,
+    onCustomizeCardStyle: (() -> Unit)? = null
 ) {
     val isBn = language == AppLanguage.BN
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -275,20 +284,21 @@ fun AccountDetailsDialog(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Dedicated Top Balance Hero Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            // Dedicated Top Balance Hero Card (with per-account Theme Studio material!)
+            val dynamicTheme = LocalDynamicTheme.current
+            val heroStyle = customCardStyle ?: dynamicTheme.effectiveCardStyle
+            val heroFg = cardContentColor(heroStyle)
+            val heroSubFg = cardSecondaryContentColor(heroStyle)
+            ThemedCardSurface(
+                style = heroStyle,
+                gradientPreset = dynamicTheme.config.gradientPreset,
+                cornerRadius = dynamicTheme.config.roundnessDp.dp,
+                elevation = dynamicTheme.config.shadowDp.dp,
+                customTint = if (heroStyle == CardMaterialStyle.GRADIENT) accountColor else null
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(accountColor, accountColor.copy(alpha = 0.75f))
-                            )
-                        )
                         .padding(18.dp)
                 ) {
                     Column {
@@ -299,7 +309,7 @@ fun AccountDetailsDialog(
                         ) {
                             Text(
                                 text = Strings.availableBalance(language),
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = heroSubFg,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Medium
                             )
@@ -307,13 +317,13 @@ fun AccountDetailsDialog(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.2f))
+                                    .background(heroFg.copy(alpha = 0.2f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = if (isBn) "প্রারম্ভিক: ${CurrencyFormatter.formatCompact(account.initialBalance, isBn)}"
                                     else "Opening: ${CurrencyFormatter.formatCompact(account.initialBalance, isBn)}",
-                                    color = Color.White,
+                                    color = heroFg,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -324,7 +334,7 @@ fun AccountDetailsDialog(
 
                         Text(
                             text = CurrencyFormatter.format(currentBalance, isBn),
-                            color = Color.White,
+                            color = heroFg,
                             style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -332,6 +342,8 @@ fun AccountDetailsDialog(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // Inflow vs Outflow Row
+                        val inflowTint = if (heroStyle.isDarkText) Color(0xFF047857) else Color(0xFF86EFAC)
+                        val outflowTint = if (heroStyle.isDarkText) Color(0xFFB91C1C) else Color(0xFFFCA5A5)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -339,12 +351,12 @@ fun AccountDetailsDialog(
                             Column {
                                 Text(
                                     text = Strings.totalInflow(language),
-                                    color = Color.White.copy(alpha = 0.75f),
+                                    color = heroSubFg,
                                     fontSize = 10.sp
                                 )
                                 Text(
                                     text = "+${CurrencyFormatter.format(totalInflow, isBn)}",
-                                    color = Color(0xFF86EFAC),
+                                    color = inflowTint,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -353,18 +365,34 @@ fun AccountDetailsDialog(
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = Strings.totalOutflow(language),
-                                    color = Color.White.copy(alpha = 0.75f),
+                                    color = heroSubFg,
                                     fontSize = 10.sp
                                 )
                                 Text(
                                     text = "-${CurrencyFormatter.format(totalOutflow, isBn)}",
-                                    color = Color(0xFFFCA5A5),
+                                    color = outflowTint,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                     }
+                }
+            }
+
+            if (onCustomizeCardStyle != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onCustomizeCardStyle,
+                    modifier = Modifier.fillMaxWidth().testTag("account_customize_card_style"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isBn) "কার্ড স্টাইল পরিবর্তন (${heroStyle.labelBn})" else "Customize Card Style (${heroStyle.labelEn})",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
 

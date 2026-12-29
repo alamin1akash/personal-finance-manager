@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,11 +77,14 @@ import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 
+import com.example.ui.theme.ThemeStudioManager
+
 @Composable
 fun AdminConsoleScreen(
     adminViewModel: AdminViewModel,
     language: AppLanguage,
     onExitToWelcome: () -> Unit,
+    themeManager: ThemeStudioManager? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -91,7 +96,8 @@ fun AdminConsoleScreen(
     val selectedOverview by adminViewModel.selectedOverview.collectAsStateWithLifecycle()
     val auditLogs by adminViewModel.auditLogs.collectAsStateWithLifecycle()
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Families, 2: Audit Log
+    var activeTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Families, 2: Audit Log, 3: Themes
+    var localThemeBanner by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         adminViewModel.refreshDashboard()
@@ -106,9 +112,11 @@ fun AdminConsoleScreen(
     }
 
     val tabs = if (isBn) {
-        listOf("সিস্টেম ওভারভিউ", "সব পরিবার", "অডিট লগ")
+        if (themeManager != null) listOf("ওভারভিউ", "পরিবার", "অডিট লগ", "থিম কন্ট্রোল")
+        else listOf("সিস্টেম ওভারভিউ", "সব পরিবার", "অডিট লগ")
     } else {
-        listOf("Overview", "Families", "Audit Log")
+        if (themeManager != null) listOf("Overview", "Families", "Audit Log", "Themes")
+        else listOf("Overview", "Families", "Audit Log")
     }
 
     LazyColumn(
@@ -257,7 +265,10 @@ fun AdminConsoleScreen(
         } else {
             // Console Tabs
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     tabs.forEachIndexed { idx, label ->
                         FilterChip(
                             selected = activeTab == idx,
@@ -269,6 +280,32 @@ fun AdminConsoleScreen(
                             modifier = Modifier.testTag("admin_tab_$idx")
                         )
                     }
+                }
+            }
+
+            if (activeTab == 3 && themeManager != null) {
+                if (!localThemeBanner.isNullOrBlank()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = localThemeBanner.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+                item {
+                    AdminThemeControlContent(
+                        themeManager = themeManager,
+                        language = language,
+                        onActionMessage = { localThemeBanner = it }
+                    )
                 }
             }
 

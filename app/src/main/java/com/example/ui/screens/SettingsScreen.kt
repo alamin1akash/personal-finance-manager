@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
@@ -89,6 +90,8 @@ fun SettingsScreen(
     onOpenSecurity: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     onOpenWelcome: () -> Unit = {},
+    onOpenThemeStudio: () -> Unit = {},
+    onOpenCardDesigner: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -184,6 +187,29 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                SettingsRowItem(
+                    icon = Icons.Default.Palette,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = if (isBn) "থিম স্টুডিও (লাইভ প্রিভিউ)" else "Theme Studio (Live Preview)",
+                    subtitle = if (isBn) "১০টি কার্ড ম্যাটেরিয়াল, অ্যাকসেন্ট, রাউন্ডনেস ও ফন্ট সাইজ" else "10 card materials, accents, roundness & font scale",
+                    onClick = onOpenThemeStudio,
+                    testTag = "settings_open_theme_studio"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.CreditCard,
+                    iconTint = TransferBlue,
+                    title = if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer",
+                    subtitle = if (isBn) "প্রতিটি ব্যাংক ও MFS অ্যাকাউন্টের আলাদা কার্ড স্টাইল" else "Custom card branding per bank, MFS & cash wallet",
+                    onClick = onOpenCardDesigner,
+                    testTag = "settings_open_card_designer"
+                )
 
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 12.dp),

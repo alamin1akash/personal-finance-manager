@@ -58,6 +58,8 @@ import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 import com.example.util.Strings
 
+import com.example.ui.theme.LocalDynamicTheme
+
 @Composable
 fun NetBalanceHeroCard(
     balance: Double,
@@ -69,131 +71,120 @@ fun NetBalanceHeroCard(
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
+    val dynamicTheme = LocalDynamicTheme.current
+    val cardStyle = dynamicTheme.effectiveCardStyle
+    val fg = cardContentColor(cardStyle)
+    val subFg = cardSecondaryContentColor(cardStyle)
     val countText = if (isBn) {
         "${CurrencyFormatter.toBengaliDigits(accountCount.toString())}টি ওয়ালেট"
     } else {
         "$accountCount ${if (accountCount == 1) "Wallet" else "Wallets"}"
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ThemedCardSurface(
+        style = cardStyle,
+        gradientPreset = dynamicTheme.config.gradientPreset,
+        cornerRadius = dynamicTheme.config.roundnessDp.dp,
+        elevation = dynamicTheme.config.shadowDp.dp,
+        modifier = modifier
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            DeepNavy,
-                            EmeraldPrimary,
-                            EmeraldPrimaryBright
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(fg.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(18.dp)
                         )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = Strings.totalBalance(language),
+                        color = subFg,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium
                     )
-                )
-        ) {
-            // Subtle architectural geometric accent overlay
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.06f),
-                    radius = size.height * 0.85f,
-                    center = Offset(size.width * 0.92f, size.height * 0.12f)
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.04f),
-                    radius = size.height * 0.55f,
-                    center = Offset(size.width * 0.72f, size.height * 0.98f)
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(fg.copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = countText,
+                            color = fg,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (onToggleHideBalance != null) {
+                        IconButton(
+                            onClick = onToggleHideBalance,
+                            modifier = Modifier.testTag("toggle_balance_visibility")
+                        ) {
+                            Icon(
+                                imageVector = if (hideBalance) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (hideBalance) "Show balance" else "Hide balance",
+                                tint = fg.copy(alpha = 0.9f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AnimatedContent(
+                targetState = Pair(balance, hideBalance),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "hero_balance_anim"
+            ) { (amount, hidden) ->
+                Text(
+                    text = if (hidden) "৳ ••••••" else CurrencyFormatter.format(amount, isBn),
+                    color = fg,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
 
-            Column(modifier = Modifier.padding(20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountBalanceWallet,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = Strings.totalBalance(language),
-                            color = Color.White.copy(alpha = 0.88f),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+            Spacer(modifier = Modifier.height(6.dp))
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = countText,
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        if (onToggleHideBalance != null) {
-                            IconButton(
-                                onClick = onToggleHideBalance,
-                                modifier = Modifier.testTag("toggle_balance_visibility")
-                            ) {
-                                Icon(
-                                    imageVector = if (hideBalance) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (hideBalance) "Show balance" else "Hide balance",
-                                    tint = Color.White.copy(alpha = 0.9f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                AnimatedContent(
-                    targetState = Pair(balance, hideBalance),
-                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                    label = "hero_balance_anim"
-                ) { (amount, hidden) ->
-                    Text(
-                        text = if (hidden) "৳ ••••••" else CurrencyFormatter.format(amount, isBn),
-                        color = Color.White,
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = if (showTagline) {
                         Strings.tagline(language)
                     } else {
                         if (isBn) "সব অ্যাকাউন্টের একত্রিত ব্যালেন্স" else "Aggregated balance across all wallets"
                     },
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = subFg,
                     style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = if (isBn) cardStyle.labelBn else cardStyle.labelEn,
+                    color = subFg,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }

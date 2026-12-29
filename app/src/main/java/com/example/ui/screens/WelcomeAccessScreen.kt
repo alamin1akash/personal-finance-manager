@@ -72,6 +72,9 @@ import com.example.ui.theme.EmeraldPrimaryBright
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.LoanOrange
 import com.example.ui.theme.TransferBlue
+import com.example.ui.theme.LocalDynamicTheme
+import com.example.ui.theme.ThemeAccent
+import com.example.ui.theme.ThemeStudioManager
 import com.example.util.AppLanguage
 import com.example.util.Strings
 
@@ -89,6 +92,7 @@ fun WelcomeAccessScreen(
     onFamilyAction: (FamilyEntryAction) -> Unit,
     onContinuePersonal: () -> Unit,
     onAdminAuthorized: () -> Unit,
+    themeManager: ThemeStudioManager? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -437,6 +441,38 @@ fun WelcomeAccessScreen(
                 Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(if (isBn) "ব্যক্তিগত অফলাইন ড্যাশবোর্ডে যান" else "Continue to Personal Dashboard")
+            }
+        }
+
+        // Subtle Quick Theme Preview Swatches
+        if (themeManager != null) {
+            item {
+                val activeTheme = LocalDynamicTheme.current
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isBn) "থিম প্রিভিউ:" else "Theme:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    ThemeAccent.entries.forEach { accent ->
+                        val selected = activeTheme.config.accent == accent
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(if (selected) 26.dp else 20.dp)
+                                .clip(CircleShape)
+                                .background(accent.brightLight)
+                                .clickable { themeManager.setQuickWelcomeAccent(accent) }
+                                .testTag("welcome_theme_swatch_${accent.id}")
+                        )
+                    }
+                }
             }
         }
     }

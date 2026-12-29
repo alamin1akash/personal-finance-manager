@@ -105,7 +105,11 @@ import com.example.ui.FamilySyncViewModel
 import com.example.ui.screens.AdminConsoleScreen
 import com.example.ui.screens.FamilyEntryAction
 import com.example.ui.screens.FamilyHubScreen
+import com.example.ui.screens.MyCardDesignerScreen
+import com.example.ui.screens.ThemeStudioScreen
 import com.example.ui.screens.WelcomeAccessScreen
+import com.example.ui.theme.DynamicThemeStore
+import com.example.ui.theme.ThemeStudioManager
 import com.example.util.Strings
 
 enum class AppScreen {
@@ -117,7 +121,9 @@ enum class AppScreen {
     BUDGETS_AND_REPORTS,
     SETTINGS,
     LOANS,
-    FAMILY
+    FAMILY,
+    THEME_STUDIO,
+    MY_CARD_DESIGNER
 }
 
 class MainActivity : FragmentActivity() {
@@ -131,16 +137,24 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            val themeManager = remember { ThemeStudioManager(DynamicThemeStore(applicationContext)) }
+            val resolvedTheme by themeManager.resolvedTheme.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             val language by viewModel.language.collectAsStateWithLifecycle()
             FinanceManagerTheme(
-                themeMode = themeMode,
-                isBengali = language == AppLanguage.BN
+                themeMode = if (resolvedTheme.isPreviewActive || resolvedTheme.isLockedByAdmin) {
+                    resolvedTheme.config.appMode
+                } else {
+                    themeMode
+                },
+                isBengali = language == AppLanguage.BN,
+                resolvedTheme = resolvedTheme
             ) {
                 MainApp(
                     viewModel = viewModel,
                     familyViewModel = familyViewModel,
-                    adminViewModel = adminViewModel
+                    adminViewModel = adminViewModel,
+                    themeManager = themeManager
                 )
             }
         }
@@ -152,7 +166,8 @@ class MainActivity : FragmentActivity() {
 fun MainApp(
     viewModel: FinanceViewModel,
     familyViewModel: FamilySyncViewModel,
-    adminViewModel: AdminViewModel
+    adminViewModel: AdminViewModel,
+    themeManager: ThemeStudioManager
 ) {
     var currentScreen by remember { mutableStateOf(AppScreen.WELCOME) }
     var reportsInitialSubTab by remember { mutableStateOf(0) }
@@ -238,7 +253,8 @@ fun MainApp(
             BackHandler {
                 currentScreen = when (currentScreen) {
                     AppScreen.ADMIN_CONSOLE -> AppScreen.WELCOME
-                    AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS -> AppScreen.SETTINGS
+                    AppScreen.MY_CARD_DESIGNER -> AppScreen.THEME_STUDIO
+                    AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS -> AppScreen.SETTINGS
                     else -> AppScreen.DASHBOARD
                 }
             }
@@ -256,6 +272,8 @@ fun MainApp(
                                     AppScreen.LOANS -> Strings.loansAndDebts(language)
                                     AppScreen.FAMILY -> if (isBn) "ফ্যামিলি হাব" else "Family Hub"
                                     AppScreen.BUDGETS_AND_REPORTS -> Strings.reports(language)
+                                    AppScreen.THEME_STUDIO -> if (isBn) "থিম স্টুডিও" else "Theme Studio"
+                                    AppScreen.MY_CARD_DESIGNER -> if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer"
                                     else -> Strings.appName(language)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
@@ -429,13 +447,15 @@ fun MainApp(
                             currentScreen = AppScreen.FAMILY
                         },
                         onContinuePersonal = { currentScreen = AppScreen.DASHBOARD },
-                        onAdminAuthorized = { currentScreen = AppScreen.ADMIN_CONSOLE }
+                        onAdminAuthorized = { currentScreen = AppScreen.ADMIN_CONSOLE },
+                        themeManager = themeManager
                     )
 
                     AppScreen.ADMIN_CONSOLE -> AdminConsoleScreen(
                         adminViewModel = adminViewModel,
                         language = language,
-                        onExitToWelcome = { currentScreen = AppScreen.WELCOME }
+                        onExitToWelcome = { currentScreen = AppScreen.WELCOME },
+                        themeManager = themeManager
                     )
 
                     AppScreen.DASHBOARD -> DashboardScreen(
@@ -530,7 +550,10 @@ fun MainApp(
                         isPinEnabled = BiometricAuthManager.isPinEnabled(context),
                         isListenerGranted = isListenerGranted,
                         pendingReviewCount = pendingCount,
-                        onSelectTheme = { mode -> viewModel.setThemeMode(mode) },
+                        onSelectTheme = { mode ->
+                            viewModel.setThemeMode(mode)
+                            themeManager.syncAppThemeMode(mode)
+                        },
                         onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
                         onToggleHideBalances = { viewModel.toggleHideBalances() },
                         onOpenLoans = { currentScreen = AppScreen.LOANS },
@@ -549,7 +572,25 @@ fun MainApp(
                         },
                         onOpenSecurity = { showSecurityDialog = true },
                         onOpenBackupRestore = { showBackupRestoreDialog = true },
-                        onOpenWelcome = { currentScreen = AppScreen.WELCOME }
+                        onOpenWelcome = { currentScreen = AppScreen.WELCOME },
+                        onOpenThemeStudio = { currentScreen = AppScreen.THEME_STUDIO },
+                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER }
+                    )
+
+                    AppScreen.THEME_STUDIO -> ThemeStudioScreen(
+                        themeManager = themeManager,
+                        totalBalance = totalBalance,
+                        language = language,
+                        onApplyAppMode = { mode -> viewModel.setThemeMode(mode) },
+                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER }
+                    )
+
+                    AppScreen.MY_CARD_DESIGNER -> MyCardDesignerScreen(
+                        accounts = accounts,
+                        accountBalances = accountBalances,
+                        hideBalances = hideBalances,
+                        themeManager = themeManager,
+                        language = language
                     )
 
                     AppScreen.FAMILY -> FamilyHubScreen(
@@ -733,6 +774,11 @@ fun MainApp(
             onEditTransaction = { detail -> transactionToEdit = detail.transaction },
             allLoans = loans,
             allLoanPayments = allLoanPayments,
+            customCardStyle = themeManager.resolveForAccount(account.id).effectiveCardStyle,
+            onCustomizeCardStyle = {
+                accountToViewDetails = null
+                currentScreen = AppScreen.MY_CARD_DESIGNER
+            },
             onArchiveAccount = { acc ->
                 viewModel.archiveAccount(acc)
                 accountToViewDetails = null
