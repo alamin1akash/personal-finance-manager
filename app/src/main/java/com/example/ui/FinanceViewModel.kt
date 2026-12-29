@@ -347,6 +347,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun archiveAccount(account: Account) {
+        viewModelScope.launch {
+            repository.archiveAccount(account)
+        }
+    }
+
+    suspend fun countLinkedRecordsForAccount(accountId: Long): Int =
+        repository.countLinkedRecordsForAccount(accountId)
+
     fun deleteAccount(account: Account) {
         viewModelScope.launch {
             repository.deleteAccount(account)

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AccountType
+import com.example.domain.Money
 import com.example.ui.components.AppDatePickerField
 import com.example.ui.components.IconHelper
 import com.example.util.AppLanguage
@@ -240,7 +241,13 @@ fun AddAccountDialog(
                         errorMessage = Strings.invalidDateError(language)
                         return@Button
                     }
-                    val balance = openingBalanceText.toDoubleOrNull() ?: 0.0
+                    val trimmedBalance = openingBalanceText.trim()
+                    val balancePoysha = if (trimmedBalance.isEmpty()) 0L else Money.parseToPoysha(trimmedBalance)
+                    if (balancePoysha == null || balancePoysha < 0L) {
+                        errorMessage = if (isBn) "সঠিক প্রারম্ভিক ব্যালেন্স লিখুন" else "Please enter a valid opening balance"
+                        return@Button
+                    }
+                    val balance = Money.fromPoysha(balancePoysha)
                     onSave(
                         nameEn.trim(),
                         if (nameBn.isBlank()) nameEn.trim() else nameBn.trim(),

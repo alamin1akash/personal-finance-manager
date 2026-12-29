@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Loan
 import com.example.data.model.LoanStatus
 import com.example.data.model.LoanType
+import com.example.domain.Money
 import com.example.ui.LoanMetrics
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
@@ -79,9 +80,16 @@ fun LoansScreen(
     val filteredLoans = loans.filter { it.type == selectedTypeTab }
     val isLent = selectedTypeTab == LoanType.LENT
 
-    val totalPrincipal = filteredLoans.sumOf { it.principalAmount }
-    val totalPaid = filteredLoans.sumOf { it.paidAmount }
-    val totalRemaining = filteredLoans.sumOf { it.remainingAmount }
+    val totalPrincipalPoysha = filteredLoans.fold(0L) { acc, loan ->
+        Money.add(acc, Money.toPoysha(loan.principalAmount))
+    }
+    val totalPaidPoysha = filteredLoans.fold(0L) { acc, loan ->
+        Money.add(acc, Money.toPoysha(loan.paidAmount))
+    }
+    val totalRemainingPoysha = (totalPrincipalPoysha - totalPaidPoysha).coerceAtLeast(0L)
+    val totalPrincipal = Money.fromPoysha(totalPrincipalPoysha)
+    val totalPaid = Money.fromPoysha(totalPaidPoysha)
+    val totalRemaining = Money.fromPoysha(totalRemainingPoysha)
 
     Scaffold(
         floatingActionButton = {

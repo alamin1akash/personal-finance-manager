@@ -125,6 +125,7 @@ fun MainApp(viewModel: FinanceViewModel) {
 
     // Dialog state
     var showAddTxType by remember { mutableStateOf<TransactionType?>(null) }
+    var transactionToEdit by remember { mutableStateOf<com.example.data.model.Transaction?>(null) }
     var showTransferDialog by remember { mutableStateOf(false) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var showAddLoanDialog by remember { mutableStateOf(false) }
@@ -368,6 +369,7 @@ fun MainApp(viewModel: FinanceViewModel) {
                     onViewAccounts = { currentScreen = AppScreen.ACCOUNTS },
                     onViewLoans = { currentScreen = AppScreen.LOANS },
                     onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
+                    onEditTransaction = { transactionToEdit = it.transaction },
                     onAccountClick = { account -> accountToViewDetails = account },
                     pendingAutoSyncCount = pendingCount,
                     onAutoSyncClick = { showAutoSyncDialog = true }
@@ -379,7 +381,8 @@ fun MainApp(viewModel: FinanceViewModel) {
                     categories = categories,
                     language = language,
                     onAddTransactionClick = { showAddTxType = TransactionType.EXPENSE },
-                    onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) }
+                    onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
+                    onEditTransaction = { transactionToEdit = it.transaction }
                 )
 
                 AppScreen.ACCOUNTS -> AccountsScreen(
@@ -443,6 +446,32 @@ fun MainApp(viewModel: FinanceViewModel) {
                     categoryId = categoryId,
                     date = date,
                     note = note,
+                    onResult = onResult
+                )
+            }
+        )
+    }
+
+    // Edit Existing Transaction Sheet (creates immutable revision + reversal journal)
+    transactionToEdit?.let { existingTx ->
+        AddEditTransactionSheet(
+            initialType = existingTx.type,
+            transactionToEdit = existingTx,
+            accounts = accounts,
+            accountBalances = accountBalances,
+            categories = categories,
+            language = language,
+            onDismiss = { transactionToEdit = null },
+            onSave = { type, amount, accountId, categoryId, date, note, onResult ->
+                viewModel.updateTransaction(
+                    transaction = existingTx.copy(
+                        type = type,
+                        amount = amount,
+                        accountId = accountId,
+                        categoryId = categoryId,
+                        date = date,
+                        note = note
+                    ),
                     onResult = onResult
                 )
             }
@@ -562,6 +591,18 @@ fun MainApp(viewModel: FinanceViewModel) {
             onAddIncomeClick = { showAddTxType = TransactionType.INCOME },
             onAddExpenseClick = { showAddTxType = TransactionType.EXPENSE },
             onDeleteTransaction = { detail -> viewModel.deleteTransaction(detail.transaction) },
+            onEditTransaction = { detail -> transactionToEdit = detail.transaction },
+            allLoans = loans,
+            allLoanPayments = allLoanPayments,
+            onArchiveAccount = { acc ->
+                viewModel.archiveAccount(acc)
+                accountToViewDetails = null
+                android.widget.Toast.makeText(
+                    context,
+                    if (isBn) "${acc.nameBn} আর্কাইভ করা হয়েছে" else "${acc.name} archived",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            },
             onDeleteAccount = { acc ->
                 viewModel.deleteAccount(acc)
                 accountToViewDetails = null

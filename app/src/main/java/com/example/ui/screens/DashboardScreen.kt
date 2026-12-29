@@ -82,6 +82,7 @@ fun DashboardScreen(
     onViewAccounts: () -> Unit,
     onViewLoans: () -> Unit,
     onDeleteTransaction: (TransactionDetail) -> Unit,
+    onEditTransaction: ((TransactionDetail) -> Unit)? = null,
     onAccountClick: ((Account) -> Unit)? = null,
     pendingAutoSyncCount: Int = 0,
     onAutoSyncClick: () -> Unit = {},
@@ -368,7 +369,10 @@ fun DashboardScreen(
         TransactionInvoiceDialog(
             detail = detail,
             language = language,
-            onDismiss = { selectedTransactionForInvoice = null }
+            onDismiss = { selectedTransactionForInvoice = null },
+            onEdit = onEditTransaction?.let { editCallback ->
+                { editCallback(detail) }
+            }
         )
     }
 }

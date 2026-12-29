@@ -61,8 +61,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Account
 import com.example.data.model.AccountType
+import com.example.data.model.Loan
+import com.example.data.model.LoanPayment
+import com.example.data.model.LoanType
 import com.example.data.model.TransactionDetail
 import com.example.data.model.TransactionType
+import com.example.domain.Money
 import com.example.ui.components.IconHelper
 import com.example.ui.components.SmartIconButton
 import com.example.ui.components.TransactionInvoiceDialog
@@ -74,6 +78,7 @@ import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 import com.example.util.Strings
 
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DeleteOutline
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,7 +94,11 @@ fun AccountDetailsDialog(
     onAddIncomeClick: () -> Unit,
     onAddExpenseClick: () -> Unit,
     onDeleteTransaction: (TransactionDetail) -> Unit,
-    onDeleteAccount: ((Account) -> Unit)? = null
+    onDeleteAccount: ((Account) -> Unit)? = null,
+    onArchiveAccount: ((Account) -> Unit)? = null,
+    onEditTransaction: ((TransactionDetail) -> Unit)? = null,
+    allLoans: List<Loan> = emptyList(),
+    allLoanPayments: List<LoanPayment> = emptyList()
 ) {
     val isBn = language == AppLanguage.BN
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -98,6 +107,7 @@ fun AccountDetailsDialog(
     var selectedTypeFilter by remember { mutableStateOf<TransactionType?>(null) }
     var selectedTransactionForInvoice by remember { mutableStateOf<TransactionDetail?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showArchiveConfirmation by remember { mutableStateOf(false) }
 
     val accountColor = try {
         Color(android.graphics.Color.parseColor(account.colorHex))
@@ -112,28 +122,48 @@ fun AccountDetailsDialog(
         }
     }
 
-    // Inflow & Outflow calculations for this specific wallet
-    val totalInflow = remember(walletTransactions, account.id) {
-        walletTransactions.sumOf { detail ->
-            val tx = detail.transaction
-            when {
-                tx.type == TransactionType.INCOME && tx.accountId == account.id -> tx.amount
-                tx.type == TransactionType.TRANSFER && tx.toAccountId == account.id -> tx.amount
-                else -> 0.0
-            }
-        }
+    val walletHasLoans = remember(allLoans, allLoanPayments, account.id) {
+        allLoans.any { it.accountId == account.id } || allLoanPayments.any { it.accountId == account.id }
     }
 
-    val totalOutflow = remember(walletTransactions, account.id) {
-        walletTransactions.sumOf { detail ->
+    // Exact integer-poysha Inflow & Outflow (includes loan disbursements & repayments so it reconciles with currentBalance)
+    val (totalInflowPoysha, totalOutflowPoysha) = remember(walletTransactions, allLoans, allLoanPayments, account.id) {
+        var inflow = 0L
+        var outflow = 0L
+        for (detail in walletTransactions) {
             val tx = detail.transaction
+            val amt = Money.toPoysha(tx.amount)
             when {
-                tx.type == TransactionType.EXPENSE && tx.accountId == account.id -> tx.amount
-                tx.type == TransactionType.TRANSFER && tx.accountId == account.id -> tx.amount
-                else -> 0.0
+                tx.type == TransactionType.INCOME && tx.accountId == account.id -> inflow = Money.add(inflow, amt)
+                tx.type == TransactionType.TRANSFER && tx.toAccountId == account.id -> inflow = Money.add(inflow, amt)
+                tx.type == TransactionType.EXPENSE && tx.accountId == account.id -> outflow = Money.add(outflow, amt)
+                tx.type == TransactionType.TRANSFER && tx.accountId == account.id -> outflow = Money.add(outflow, amt)
             }
         }
+        val loanMap = allLoans.associateBy { it.id }
+        for (loan in allLoans) {
+            if (loan.accountId != account.id) continue
+            val principal = Money.toPoysha(loan.principalAmount)
+            if (loan.type == LoanType.BORROWED) {
+                inflow = Money.add(inflow, principal)
+            } else {
+                outflow = Money.add(outflow, principal)
+            }
+        }
+        for (pmt in allLoanPayments) {
+            if (pmt.accountId != account.id) continue
+            val loan = loanMap[pmt.loanId] ?: continue
+            val amt = Money.toPoysha(pmt.amount)
+            if (loan.type == LoanType.LENT) {
+                inflow = Money.add(inflow, amt)
+            } else {
+                outflow = Money.add(outflow, amt)
+            }
+        }
+        inflow to outflow
     }
+    val totalInflow = Money.fromPoysha(totalInflowPoysha)
+    val totalOutflow = Money.fromPoysha(totalOutflowPoysha)
 
     // Search and type filtering
     val filteredTransactions by remember(walletTransactions, searchQuery, selectedTypeFilter) {
@@ -221,6 +251,14 @@ fun AccountDetailsDialog(
                         tint = MaterialTheme.colorScheme.primary,
                         onClick = { onEditAccount(account) }
                     )
+                    if (onArchiveAccount != null) {
+                        SmartIconButton(
+                            icon = Icons.Default.Archive,
+                            contentDescription = if (isBn) "ওয়ালেট আর্কাইভ করুন" else "Archive Wallet",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = { showArchiveConfirmation = true }
+                        )
+                    }
                     if (onDeleteAccount != null) {
                         SmartIconButton(
                             icon = Icons.Default.DeleteOutline,
@@ -503,39 +541,106 @@ fun AccountDetailsDialog(
         TransactionInvoiceDialog(
             detail = detail,
             language = language,
-            onDismiss = { selectedTransactionForInvoice = null }
+            onDismiss = { selectedTransactionForInvoice = null },
+            onEdit = onEditTransaction?.let { editCallback ->
+                { editCallback(detail) }
+            }
         )
     }
 
-    // Delete Wallet Confirmation Dialog
-    if (showDeleteConfirmation) {
+    // Archive Wallet Confirmation Dialog
+    if (showArchiveConfirmation) {
         AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
+            onDismissRequest = { showArchiveConfirmation = false },
             title = {
                 Text(
-                    text = if (isBn) "ওয়ালেট মুছে ফেলুন" else "Delete Wallet",
+                    text = if (isBn) "ওয়ালেট আর্কাইভ করুন" else "Archive Wallet",
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
                     text = if (isBn)
-                        "আপনি কি নিশ্চিতভাবে \"${if (isBn) account.nameBn else account.name}\" ওয়ালেটটি মুছে ফেলতে চান?"
+                        "\"${account.nameBn}\" আর্কাইভ করলে এটি সক্রিয় তালিকা থেকে সরে যাবে, কিন্তু অতীতের সমস্ত লেনদেন ও লেজার ইতিহাস নিরাপদ থাকবে।"
                     else
-                        "Are you sure you want to delete \"${account.name}\" wallet?"
+                        "Archiving \"${account.name}\" hides it from active wallets while preserving all historical transactions and ledger records."
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        showDeleteConfirmation = false
+                        showArchiveConfirmation = false
                         onDismiss()
-                        onDeleteAccount?.invoke(account)
+                        onArchiveAccount?.invoke(account)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("confirm_archive_wallet_button")
                 ) {
-                    Text(Strings.delete(language), color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(if (isBn) "আর্কাইভ করুন" else "Archive", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showArchiveConfirmation = false }) {
+                    Text(Strings.cancel(language))
+                }
+            }
+        )
+    }
+
+    // Delete Wallet Confirmation Dialog
+    if (showDeleteConfirmation) {
+        val hasHistory = walletTransactions.isNotEmpty() || walletHasLoans
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = {
+                Text(
+                    text = if (hasHistory) {
+                        if (isBn) "ওয়ালেটে লেনদেনের ইতিহাস আছে" else "Wallet Has History"
+                    } else {
+                        if (isBn) "ওয়ালেট মুছে ফেলুন" else "Delete Wallet"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (hasHistory) {
+                        if (isBn)
+                            "\"${account.nameBn}\" ওয়ালেটে লেনদেন বা ঋণের রেকর্ড রয়েছে। হিসাবের নির্ভুলতা বজায় রাখতে মুছে ফেলার পরিবর্তে আর্কাইভ করার পরামর্শ দেওয়া হচ্ছে।"
+                        else
+                            "\"${account.name}\" has linked transactions or loans. Archiving is strongly recommended instead of permanent deletion to preserve financial history."
+                    } else {
+                        if (isBn)
+                            "আপনি কি নিশ্চিতভাবে \"${account.nameBn}\" ওয়ালেটটি মুছে ফেলতে চান?"
+                        else
+                            "Are you sure you want to delete \"${account.name}\" wallet?"
+                    }
+                )
+            },
+            confirmButton = {
+                if (hasHistory && onArchiveAccount != null) {
+                    Button(
+                        onClick = {
+                            showDeleteConfirmation = false
+                            onDismiss()
+                            onArchiveAccount.invoke(account)
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(if (isBn) "আর্কাইভ করুন" else "Archive Instead", fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            showDeleteConfirmation = false
+                            onDismiss()
+                            onDeleteAccount?.invoke(account)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(Strings.delete(language), color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             },
             dismissButton = {

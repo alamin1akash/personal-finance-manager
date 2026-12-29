@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Account
 import com.example.data.repository.TransactionOperationResult
+import com.example.domain.Money
 import com.example.ui.components.AppDatePickerField
 import com.example.ui.components.IconHelper
 import com.example.ui.theme.ExpenseRed
@@ -314,11 +315,12 @@ fun TransferDialog(
             Button(
                 onClick = {
                     if (isSubmitting) return@Button
-                    val amountVal = amountText.toDoubleOrNull()
-                    if (amountVal == null || amountVal <= 0.0) {
+                    val amountPoysha = Money.parseToPoysha(amountText)
+                    if (amountPoysha == null || amountPoysha <= 0L) {
                         errorMessage = if (isBn) "সঠিক পরিমাণ লিখুন" else "Enter a valid amount"
                         return@Button
                     }
+                    val amountVal = Money.fromPoysha(amountPoysha)
                     if (transferDate <= 0L) {
                         errorMessage = Strings.invalidDateError(language)
                         return@Button
@@ -328,14 +330,15 @@ fun TransferDialog(
                         return@Button
                     }
 
-                    // STRICT ACCOUNT BALANCE CHECK: cannot transfer more than source account available balance
-                    if (amountVal > sourceAccountBalance + 0.0001) {
+                    // STRICT ACCOUNT BALANCE CHECK (exact poysha)
+                    val availablePoysha = Money.toPoysha(sourceAccountBalance)
+                    if (amountPoysha > availablePoysha) {
                         val acc = accounts.find { it.id == fromAccountId }
                         val accName = acc?.let { if (isBn) it.nameBn else it.name } ?: "Source Account"
                         errorMessage = Strings.insufficientBalanceWarning(
                             accountName = accName,
-                            available = CurrencyFormatter.format(sourceAccountBalance, isBn),
-                            requested = CurrencyFormatter.format(amountVal, isBn),
+                            available = Money.formatPoysha(availablePoysha, isBn),
+                            requested = Money.formatPoysha(amountPoysha, isBn),
                             lang = language
                         )
                         return@Button

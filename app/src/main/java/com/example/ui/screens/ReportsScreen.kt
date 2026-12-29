@@ -174,7 +174,7 @@ fun ReportsScreen(
                 cal.set(Calendar.DAY_OF_YEAR, cal.getActualMaximum(Calendar.DAY_OF_YEAR))
                 val end = getEndOfDay(cal.timeInMillis)
 
-                val title = if (isBn) "$yr সাল" else "Year $yr"
+                val title = if (isBn) "${CurrencyFormatter.toBengaliDigits(yr.toString())} সাল" else "Year $yr"
                 Pair(Pair(start, end), title)
             }
             ReportPeriod.CUSTOM -> {
@@ -821,6 +821,7 @@ fun ReportsScreen(
     if (showCustomDateDialog) {
         var tempStart by remember { mutableStateOf(customStartDate ?: (System.currentTimeMillis() - 30L * 24 * 3600 * 1000)) }
         var tempEnd by remember { mutableStateOf(customEndDate ?: System.currentTimeMillis()) }
+        var dateRangeError by remember { mutableStateOf<String?>(null) }
 
         AlertDialog(
             onDismissRequest = { showCustomDateDialog = false },
@@ -829,16 +830,24 @@ fun ReportsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AppDatePickerField(
                         selectedDate = tempStart,
-                        onDateSelected = { tempStart = it },
+                        onDateSelected = {
+                            tempStart = it
+                            dateRangeError = if (tempEnd < it) Strings.invalidDateRange(language) else null
+                        },
                         language = language,
                         label = Strings.startDate(language),
                         testTag = "report_custom_start_date"
                     )
                     AppDatePickerField(
                         selectedDate = tempEnd,
-                        onDateSelected = { tempEnd = it },
+                        onDateSelected = {
+                            tempEnd = it
+                            dateRangeError = if (it < tempStart) Strings.invalidDateRange(language) else null
+                        },
                         language = language,
                         label = Strings.endDate(language),
+                        isError = dateRangeError != null,
+                        errorMessage = dateRangeError,
                         testTag = "report_custom_end_date"
                     )
                 }
@@ -846,11 +855,16 @@ fun ReportsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (tempEnd < tempStart) {
+                            dateRangeError = Strings.invalidDateRange(language)
+                            return@Button
+                        }
                         customStartDate = tempStart
                         customEndDate = tempEnd
                         selectedPeriod = ReportPeriod.CUSTOM
                         showCustomDateDialog = false
-                    }
+                    },
+                    modifier = Modifier.testTag("report_apply_custom_date_button")
                 ) {
                     Text(Strings.apply(language))
                 }

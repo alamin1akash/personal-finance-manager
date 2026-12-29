@@ -14,23 +14,20 @@ object CurrencyFormatter {
     private val bengaliDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
 
     fun format(amount: Double, isBengali: Boolean = false): String {
-        val formattedNumber = englishFormat.format(amount)
-        return if (isBengali) {
-            val bengaliNumber = toBengaliDigits(formattedNumber)
-            "৳ $bengaliNumber"
-        } else {
-            "৳ $formattedNumber"
-        }
+        val isNegative = amount < -0.0001
+        val absAmount = kotlin.math.abs(amount)
+        val formattedNumber = englishFormat.format(absAmount)
+        val localized = if (isBengali) toBengaliDigits(formattedNumber) else formattedNumber
+        return if (isNegative) "-৳ $localized" else "৳ $localized"
     }
 
     fun formatCompact(amount: Double, isBengali: Boolean = false): String {
-        val intAmount = amount.toLong()
+        val isNegative = amount < -0.0001
+        val absAmount = kotlin.math.abs(amount)
+        val intAmount = absAmount.toLong()
         val formattedNumber = DecimalFormat("#,##0", DecimalFormatSymbols(Locale.US)).format(intAmount)
-        return if (isBengali) {
-            "৳ " + toBengaliDigits(formattedNumber)
-        } else {
-            "৳ $formattedNumber"
-        }
+        val localized = if (isBengali) toBengaliDigits(formattedNumber) else formattedNumber
+        return if (isNegative) "-৳ $localized" else "৳ $localized"
     }
 
     fun toBengaliDigits(input: String): String {
@@ -156,17 +153,38 @@ object CurrencyFormatter {
 
     private fun toBengaliDate(formattedDate: String): String {
         var result = formattedDate
-        val months = mapOf(
-            "Jan" to "জানু", "Feb" to "ফেব্রু", "Mar" to "মার্চ", "Apr" to "এপ্রিল",
-            "May" to "মে", "Jun" to "জুন", "Jul" to "জুলাই", "Aug" to "আগস্ট",
-            "Sep" to "সেপ্টে", "Oct" to "অক্টো", "Nov" to "নভে", "Dec" to "ডিসে",
-            "January" to "জানুয়ারি", "February" to "ফেব্রুয়ারি", "March" to "মার্চ",
-            "April" to "এপ্রিল", "June" to "জুন", "July" to "জুলাই",
-            "August" to "আগস্ট", "September" to "সেপ্টেম্বর", "October" to "অক্টোবর",
-            "November" to "নভেম্বর", "December" to "ডিসেম্বর"
+        val fullMonths = linkedMapOf(
+            "January" to "জানুয়ারি",
+            "February" to "ফেব্রুয়ারি",
+            "March" to "মার্চ",
+            "April" to "এপ্রিল",
+            "May" to "মে",
+            "June" to "জুন",
+            "July" to "জুলাই",
+            "August" to "আগস্ট",
+            "September" to "সেপ্টেম্বর",
+            "October" to "অক্টোবর",
+            "November" to "নভেম্বর",
+            "December" to "ডিসেম্বর"
         )
-        for ((en, bn) in months) {
-            result = result.replace(en, bn)
+        val shortMonths = linkedMapOf(
+            "Jan" to "জানু",
+            "Feb" to "ফেব্রু",
+            "Mar" to "মার্চ",
+            "Apr" to "এপ্রিল",
+            "Jun" to "জুন",
+            "Jul" to "জুলাই",
+            "Aug" to "আগস্ট",
+            "Sep" to "সেপ্টে",
+            "Oct" to "অক্টো",
+            "Nov" to "নভে",
+            "Dec" to "ডিসে"
+        )
+        for ((en, bn) in fullMonths) {
+            result = result.replace(Regex("""\b$en\b"""), bn)
+        }
+        for ((en, bn) in shortMonths) {
+            result = result.replace(Regex("""\b$en\b"""), bn)
         }
         return toBengaliDigits(result)
     }

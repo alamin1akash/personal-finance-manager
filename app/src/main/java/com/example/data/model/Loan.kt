@@ -29,8 +29,18 @@ data class Loan(
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val remainingAmount: Double
-        get() = (principalAmount - paidAmount).coerceAtLeast(0.0)
+        get() {
+            val principalPoysha = com.example.domain.Money.toPoysha(principalAmount)
+            val paidPoysha = com.example.domain.Money.toPoysha(paidAmount)
+            return com.example.domain.Money.fromPoysha((principalPoysha - paidPoysha).coerceAtLeast(0L))
+        }
 
     val progress: Float
-        get() = if (principalAmount > 0) (paidAmount / principalAmount).toFloat().coerceIn(0f, 1f) else 1f
+        get() {
+            val principalPoysha = com.example.domain.Money.toPoysha(principalAmount)
+            val paidPoysha = com.example.domain.Money.toPoysha(paidAmount)
+            return if (principalPoysha > 0L) {
+                (paidPoysha.toDouble() / principalPoysha.toDouble()).toFloat().coerceIn(0f, 1f)
+            } else 1f
+        }
 }

@@ -56,6 +56,7 @@ import com.example.data.model.CategoryType
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionType
 import com.example.data.repository.TransactionOperationResult
+import com.example.domain.Money
 import com.example.ui.components.AppDatePickerField
 import com.example.ui.components.IconHelper
 import com.example.ui.theme.ExpenseRed
@@ -394,11 +395,12 @@ fun AddEditTransactionSheet(
             Button(
                 onClick = {
                     if (isSubmitting) return@Button
-                    val amountVal = amountText.toDoubleOrNull()
-                    if (amountVal == null || amountVal <= 0.0) {
+                    val amountPoysha = Money.parseToPoysha(amountText)
+                    if (amountPoysha == null || amountPoysha <= 0L) {
                         errorMessage = if (isBn) "অনুগ্রহ করে সঠিক পরিমাণ লিখুন (০ এর বেশি)" else "Please enter a valid amount greater than 0"
                         return@Button
                     }
+                    val amountVal = Money.fromPoysha(amountPoysha)
                     if (selectedAccountId == 0L) {
                         errorMessage = if (isBn) "অনুগ্রহ করে একটি অ্যাকাউন্ট নির্বাচন করুন" else "Please select an account"
                         return@Button
@@ -409,15 +411,25 @@ fun AddEditTransactionSheet(
                         return@Button
                     }
 
-                    // STRICT ACCOUNT-LEVEL BALANCE ENFORCEMENT:
-                    // Block expense if requested amount exceeds available balance in that account
-                    if (selectedType == TransactionType.EXPENSE && amountVal > currentAccountBalance + 0.0001) {
+                    // STRICT ACCOUNT-LEVEL BALANCE ENFORCEMENT (exact poysha):
+                    // When editing an existing expense on the same account, credit back its old amount first.
+                    val baseBalancePoysha = Money.toPoysha(currentAccountBalance)
+                    val previousCreditPoysha = if (
+                        transactionToEdit != null &&
+                        transactionToEdit.type == TransactionType.EXPENSE &&
+                        transactionToEdit.accountId == selectedAccountId
+                    ) {
+                        Money.toPoysha(transactionToEdit.amount)
+                    } else 0L
+                    val effectiveAvailablePoysha = Money.add(baseBalancePoysha, previousCreditPoysha)
+
+                    if (selectedType == TransactionType.EXPENSE && amountPoysha > effectiveAvailablePoysha) {
                         val acc = accounts.find { it.id == selectedAccountId }
                         val accName = acc?.let { if (isBn) it.nameBn else it.name } ?: "Account"
                         errorMessage = Strings.insufficientBalanceWarning(
                             accountName = accName,
-                            available = CurrencyFormatter.format(currentAccountBalance, isBn),
-                            requested = CurrencyFormatter.format(amountVal, isBn),
+                            available = Money.formatPoysha(effectiveAvailablePoysha, isBn),
+                            requested = Money.formatPoysha(amountPoysha, isBn),
                             lang = language
                         )
                         return@Button

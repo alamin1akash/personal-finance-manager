@@ -185,6 +185,20 @@ class FinanceRepository(
         enqueueOutbox("ACCOUNT", account.id, "UPSERT", account.name)
     }
 
+    suspend fun archiveAccount(account: Account) = runAtomic {
+        dao.updateAccount(account.copy(isArchived = true))
+        enqueueOutbox("ACCOUNT", account.id, "UPSERT", "ARCHIVE ${account.name}")
+    }
+
+    suspend fun countLinkedRecordsForAccount(accountId: Long): Int {
+        val txCount = dao.getAllTransactionsSnapshot().count {
+            it.accountId == accountId || it.toAccountId == accountId
+        }
+        val loanCount = dao.getAllLoansSnapshot().count { it.accountId == accountId }
+        val paymentCount = dao.getAllLoanPaymentsSnapshot().count { it.accountId == accountId }
+        return txCount + loanCount + paymentCount
+    }
+
     suspend fun deleteAccount(account: Account) = runAtomic {
         dao.deleteAccount(account)
         enqueueOutbox("ACCOUNT", account.id, "DELETE", account.name)
@@ -337,6 +351,15 @@ class FinanceRepository(
         if (newAmountPoysha <= 0L) {
             return TransactionOperationResult.Error("Amount must be greater than zero")
         }
+        if (updatedTx.type == TransactionType.TRANSFER) {
+            val destId = updatedTx.toAccountId
+            if (destId == null) {
+                return TransactionOperationResult.Error("Destination account required")
+            }
+            if (destId == updatedTx.accountId) {
+                return TransactionOperationResult.Error("Source and destination accounts must be different")
+            }
+        }
         return runAtomic {
             if (updatedTx.type == TransactionType.EXPENSE || updatedTx.type == TransactionType.TRANSFER) {
                 val availablePoysha = calculateAccountBalancePoysha(
@@ -473,6 +496,10 @@ class FinanceRepository(
     suspend fun updateLoan(loan: Loan) = dao.updateLoan(loan)
 
     suspend fun deleteLoanWithHistory(loan: Loan) = runAtomic {
+        val payments = dao.getAllLoanPaymentsSnapshot().filter { it.loanId == loan.id }
+        for (payment in payments) {
+            reverseActiveJournal("LOAN_PAYMENT", payment.id, "Parent loan deleted")
+        }
         reverseActiveJournal("LOAN", loan.id, "Loan deleted")
         dao.deletePaymentsForLoan(loan.id)
         dao.deleteLoan(loan)

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Account
 import com.example.data.model.LoanType
 import com.example.data.repository.TransactionOperationResult
+import com.example.domain.Money
 import com.example.ui.components.AppDatePickerField
 import com.example.ui.components.IconHelper
 import com.example.ui.theme.ExpenseRed
@@ -359,11 +360,12 @@ fun AddLoanDialog(
                         errorMessage = if (isBn) "ব্যক্তির নাম লিখুন" else "Enter person name"
                         return@Button
                     }
-                    val amountVal = amountText.toDoubleOrNull()
-                    if (amountVal == null || amountVal <= 0.0) {
+                    val amountPoysha = Money.parseToPoysha(amountText)
+                    if (amountPoysha == null || amountPoysha <= 0L) {
                         errorMessage = if (isBn) "সঠিক পরিমাণ লিখুন" else "Enter valid principal amount"
                         return@Button
                     }
+                    val amountVal = Money.fromPoysha(amountPoysha)
                     if (selectedAccountId == 0L) {
                         errorMessage = if (isBn) "অ্যাকাউন্ট নির্বাচন করুন" else "Select an account"
                         return@Button
@@ -373,14 +375,15 @@ fun AddLoanDialog(
                         return@Button
                     }
 
-                    // STRICT CHECK: Lending money requires sufficient balance
-                    if (selectedType == LoanType.LENT && amountVal > selectedAccountBalance + 0.0001) {
+                    // STRICT CHECK (exact poysha): Lending money requires sufficient balance
+                    val availablePoysha = Money.toPoysha(selectedAccountBalance)
+                    if (selectedType == LoanType.LENT && amountPoysha > availablePoysha) {
                         val acc = accounts.find { it.id == selectedAccountId }
                         val accName = acc?.let { if (isBn) it.nameBn else it.name } ?: "Account"
                         errorMessage = Strings.insufficientBalanceWarning(
                             accountName = accName,
-                            available = CurrencyFormatter.format(selectedAccountBalance, isBn),
-                            requested = CurrencyFormatter.format(amountVal, isBn),
+                            available = Money.formatPoysha(availablePoysha, isBn),
+                            requested = Money.formatPoysha(amountPoysha, isBn),
                             lang = language
                         )
                         return@Button

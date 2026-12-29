@@ -136,6 +136,9 @@ object BankMessageParser {
         "bank asia" to "Bank Asia",
         "sonali" to "Sonali Bank",
         "pubali" to "Pubali Bank",
+        "nrbc" to "NRBC Bank",
+        "nrb commercial" to "NRBC Bank",
+        "nrb bank" to "NRBC Bank",
         "ab bank" to "AB Bank",
         "dhaka bank" to "Dhaka Bank",
         "southeast" to "Southeast Bank",
@@ -425,7 +428,10 @@ object BankMessageParser {
     private fun detectTransactionType(lower: String, sourceApp: String): TransactionType? {
         val isMfs = sourceApp in setOf("bKash", "Nagad", "Rocket", "Upay")
         val hasTransferHint = TRANSFER_KEYWORDS.any { lower.contains(it) }
-        if (hasTransferHint && (isMfs || lower.contains("bkash") || lower.contains("nagad") || lower.contains("own account"))) {
+        val isBankTransferRail = lower.contains("npsb") || lower.contains("beftn") ||
+            lower.contains("rtgs") || lower.contains("self transfer") ||
+            lower.contains("own account")
+        if (hasTransferHint && (isMfs || isBankTransferRail || lower.contains("bkash") || lower.contains("nagad"))) {
             return TransactionType.TRANSFER
         }
 

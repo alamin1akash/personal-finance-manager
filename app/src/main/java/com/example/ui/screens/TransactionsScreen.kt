@@ -64,6 +64,8 @@ import com.example.data.model.Account
 import com.example.data.model.Category
 import com.example.data.model.TransactionDetail
 import com.example.data.model.TransactionType
+import com.example.domain.LedgerEngine
+import com.example.domain.Money
 import com.example.ui.components.AppDatePickerField
 import com.example.ui.components.IconHelper
 import com.example.ui.components.TransactionInvoiceDialog
@@ -94,6 +96,7 @@ fun TransactionsScreen(
     language: AppLanguage,
     onAddTransactionClick: () -> Unit,
     onDeleteTransaction: (TransactionDetail) -> Unit,
+    onEditTransaction: ((TransactionDetail) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -597,9 +600,10 @@ fun TransactionsScreen(
                         val firstTimestamp = details.firstOrNull()?.transaction?.date ?: System.currentTimeMillis()
                         val headerLabel = CurrencyFormatter.formatDate(firstTimestamp, isBn)
 
-                        // Calculate day total
-                        val dayIncome = details.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amount }
-                        val dayExpense = details.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amount }
+                        // Calculate day total in exact poysha (excludes transfers & loan principal)
+                        val dayTotals = LedgerEngine.calculatePeriodTotalsPoysha(details.map { it.transaction })
+                        val dayIncome = Money.fromPoysha(dayTotals.incomePoysha)
+                        val dayExpense = Money.fromPoysha(dayTotals.expensePoysha)
 
                         item {
                             Row(
@@ -841,7 +845,10 @@ fun TransactionsScreen(
         TransactionInvoiceDialog(
             detail = detail,
             language = language,
-            onDismiss = { selectedTransactionForInvoice = null }
+            onDismiss = { selectedTransactionForInvoice = null },
+            onEdit = onEditTransaction?.let { editCallback ->
+                { editCallback(detail) }
+            }
         )
     }
 }

@@ -27,7 +27,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import com.example.data.model.Account
+import com.example.data.model.AccountType
+import com.example.domain.Money
 import com.example.ui.components.AccountItemCard
 import com.example.ui.components.NetBalanceHeroCard
 import com.example.ui.theme.TransferBlue
@@ -100,6 +108,71 @@ fun AccountsScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
+                }
+            }
+        }
+
+        // Category-wise combined balance summary (exact poysha)
+        if (accounts.isNotEmpty()) {
+            item {
+                val categoryTotals = remember(accounts, accountBalances) {
+                    AccountType.entries.mapNotNull { type ->
+                        val matching = accounts.filter { it.type == type }
+                        if (matching.isEmpty()) null
+                        else {
+                            val totalPoysha = matching.fold(0L) { acc, wallet ->
+                                Money.add(acc, Money.toPoysha(accountBalances[wallet.id] ?: 0.0))
+                            }
+                            Triple(type, matching.size, totalPoysha)
+                        }
+                    }
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("category_combined_balance_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (isBn) "ক্যাটাগরি-ভিত্তিক মোট ব্যালেন্স" else "Combined Balance by Category",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        categoryTotals.forEachIndexed { idx, (type, count, totalPoysha) ->
+                            val typeLabel = when (type) {
+                                AccountType.CASH -> if (isBn) "ক্যাশ" else "Cash"
+                                AccountType.BANK -> if (isBn) "ব্যাংক" else "Bank"
+                                AccountType.BKASH -> "bKash"
+                                AccountType.NAGAD -> "Nagad"
+                                AccountType.OTHER -> if (isBn) "অন্যান্য" else "Other"
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$typeLabel ($count)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = Money.formatPoysha(totalPoysha, isBn),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (idx < categoryTotals.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            }
+                        }
+                    }
                 }
             }
         }
