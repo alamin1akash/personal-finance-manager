@@ -1112,6 +1112,98 @@ object Strings {
         AppLanguage.BN -> "পূর্বাবস্থায় ফেরান"
         AppLanguage.EN -> "Undo"
     }
+
+    // ---- Phase 3: Premium UI/UX Branding, Navigation, Wallets & Settings ----
+
+    fun tagline(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "আপনার অর্থ। আপনার পরিবার। আপনার নিয়ন্ত্রণ।"
+        AppLanguage.EN -> "Your Money. Your Family. Your Control."
+    }
+
+    fun navHome(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "হোম"
+        AppLanguage.EN -> "Home"
+    }
+
+    fun navWallets(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ওয়ালেট"
+        AppLanguage.EN -> "Wallets"
+    }
+
+    fun navTransactions(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "লেনদেন"
+        AppLanguage.EN -> "Activity"
+    }
+
+    fun navReports(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "রিপোর্ট"
+        AppLanguage.EN -> "Reports"
+    }
+
+    fun navSettings(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "সেটিংস"
+        AppLanguage.EN -> "Settings"
+    }
+
+    fun viewReports(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "রিপোর্ট"
+        AppLanguage.EN -> "Reports"
+    }
+
+    fun cashBalance(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ক্যাশ"
+        AppLanguage.EN -> "Cash"
+    }
+
+    fun bankBalance(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ব্যাংক"
+        AppLanguage.EN -> "Bank"
+    }
+
+    fun mfsBalance(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "মোবাইল ব্যাংকিং"
+        AppLanguage.EN -> "MFS"
+    }
+
+    fun cryptoValuation(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ক্রিপ্টো"
+        AppLanguage.EN -> "Crypto"
+    }
+
+    fun incomeVsExpense(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "আয় বনাম ব্যয়"
+        AppLanguage.EN -> "Income vs Expense"
+    }
+
+    fun reviewInbox(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "রিভিউ ইনবক্স"
+        AppLanguage.EN -> "Review Inbox"
+    }
+
+    fun appearance(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "থিম ও ডিজাইন"
+        AppLanguage.EN -> "Appearance"
+    }
+
+    fun themeSystem(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "সিস্টেম"
+        AppLanguage.EN -> "System"
+    }
+
+    fun themeLight(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "লাইট"
+        AppLanguage.EN -> "Light"
+    }
+
+    fun themeDark(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "ডার্ক"
+        AppLanguage.EN -> "Dark"
+    }
+
+    fun aboutApp(lang: AppLanguage) = when (lang) {
+        AppLanguage.BN -> "অ্যাপ সম্পর্কে"
+        AppLanguage.EN -> "About Finance Manager"
+    }
 }
 
 

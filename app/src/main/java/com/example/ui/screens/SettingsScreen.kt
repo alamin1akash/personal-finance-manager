@@ -1,0 +1,566 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.ui.theme.DeepNavy
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.EmeraldPrimaryBright
+import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.LoanOrange
+import com.example.ui.theme.TransferBlue
+import com.example.util.AppLanguage
+import com.example.util.AppThemeMode
+import com.example.util.CurrencyFormatter
+import com.example.util.Strings
+
+@Composable
+fun SettingsScreen(
+    language: AppLanguage,
+    themeMode: AppThemeMode,
+    hideBalances: Boolean,
+    isBiometricEnabled: Boolean,
+    isPinEnabled: Boolean,
+    isListenerGranted: Boolean,
+    pendingReviewCount: Int,
+    onSelectTheme: (AppThemeMode) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleHideBalances: () -> Unit,
+    onOpenLoans: () -> Unit,
+    onOpenBudgets: () -> Unit,
+    onOpenReviewInbox: () -> Unit,
+    onOpenSecurity: () -> Unit,
+    onOpenBackupRestore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isBn = language == AppLanguage.BN
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .testTag("settings_screen"),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Brand Identity Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(DeepNavy, EmeraldPrimary, EmeraldPrimaryBright)
+                            )
+                        )
+                        .padding(18.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = Strings.appName(language),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = Strings.tagline(language),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Appearance (Light / Dark / System)
+        item {
+            SettingsSectionCard(title = Strings.appearance(language), icon = Icons.Default.Palette) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThemeModeOption(
+                        label = Strings.themeSystem(language),
+                        icon = Icons.Default.SettingsBrightness,
+                        selected = themeMode == AppThemeMode.SYSTEM,
+                        onClick = { onSelectTheme(AppThemeMode.SYSTEM) },
+                        testTag = "theme_system_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ThemeModeOption(
+                        label = Strings.themeLight(language),
+                        icon = Icons.Default.LightMode,
+                        selected = themeMode == AppThemeMode.LIGHT,
+                        onClick = { onSelectTheme(AppThemeMode.LIGHT) },
+                        testTag = "theme_light_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ThemeModeOption(
+                        label = Strings.themeDark(language),
+                        icon = Icons.Default.DarkMode,
+                        selected = themeMode == AppThemeMode.DARK,
+                        onClick = { onSelectTheme(AppThemeMode.DARK) },
+                        testTag = "theme_dark_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                // Language selector
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (isBn) "ভাষা" else "Language",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LanguagePill(
+                            text = "English",
+                            selected = language == AppLanguage.EN,
+                            onClick = { onSelectLanguage(AppLanguage.EN) },
+                            testTag = "settings_lang_en"
+                        )
+                        LanguagePill(
+                            text = "বাংলা",
+                            selected = language == AppLanguage.BN,
+                            onClick = { onSelectLanguage(AppLanguage.BN) },
+                            testTag = "settings_lang_bn"
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                // Hide balances privacy switch
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onToggleHideBalances),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = if (isBn) "ব্যালেন্স গোপন রাখুন" else "Hide Balances",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (isBn) "ড্যাশবোর্ড ও ওয়ালেটে টাকার পরিমাণ লুকান" else "Mask amounts on Dashboard & Wallets",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = hideBalances,
+                        onCheckedChange = { onToggleHideBalances() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.testTag("settings_hide_balances_switch")
+                    )
+                }
+            }
+        }
+
+        // Tools & Modules
+        item {
+            SettingsSectionCard(
+                title = if (isBn) "মডিউল ও দ্রুত অ্যাক্সেস" else "Finance Tools",
+                icon = Icons.Default.PieChart
+            ) {
+                SettingsRowItem(
+                    icon = Icons.Default.Handshake,
+                    iconTint = LoanOrange,
+                    title = Strings.loansAndDebts(language),
+                    subtitle = if (isBn) "ধার দেওয়া, ঋণ ও কিস্তি পরিশোধ" else "Track money lent, borrowed & repayments",
+                    onClick = onOpenLoans,
+                    testTag = "settings_open_loans"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.PieChart,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = Strings.budgetsAndGoals(language),
+                    subtitle = if (isBn) "মাসিক বাজেট ও সঞ্চয় লক্ষ্য" else "Monthly spending limits & savings goals",
+                    onClick = onOpenBudgets,
+                    testTag = "settings_open_budgets"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.NotificationsActive,
+                    iconTint = if (isListenerGranted) IncomeGreen else TransferBlue,
+                    title = Strings.reviewInbox(language),
+                    subtitle = if (isListenerGranted) {
+                        if (isBn) "নোটিফিকেশন অ্যাক্সেস চালু • অফলাইন পার্সিং" else "Listener active • On-device alert parsing"
+                    } else {
+                        if (isBn) "অনুমতি দিলে ব্যাংক ও MFS অ্যালার্ট আসবে" else "Enable access to detect bank & MFS alerts"
+                    },
+                    badgeCount = pendingReviewCount,
+                    onClick = onOpenReviewInbox,
+                    testTag = "settings_open_review_inbox"
+                )
+            }
+        }
+
+        // Security & Data
+        item {
+            SettingsSectionCard(
+                title = if (isBn) "নিরাপত্তা ও ডেটা ব্যাকআপ" else "Security & Backup",
+                icon = Icons.Default.Security
+            ) {
+                val lockStatus = when {
+                    isBiometricEnabled && isPinEnabled -> if (isBn) "বায়োমেট্রিক ও পিন সক্রিয়" else "Biometric & PIN enabled"
+                    isBiometricEnabled -> if (isBn) "বায়োমেট্রিক লক সক্রিয়" else "Biometric lock enabled"
+                    isPinEnabled -> if (isBn) "পিন লক সক্রিয়" else "PIN lock enabled"
+                    else -> if (isBn) "লক বন্ধ আছে" else "App lock disabled"
+                }
+                SettingsRowItem(
+                    icon = if (isBiometricEnabled || isPinEnabled) Icons.Default.Lock else Icons.Default.Security,
+                    iconTint = if (isBiometricEnabled || isPinEnabled) IncomeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                    title = Strings.securitySettings(language),
+                    subtitle = lockStatus,
+                    onClick = onOpenSecurity,
+                    testTag = "settings_open_security"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.Storage,
+                    iconTint = TransferBlue,
+                    title = if (isBn) "এনক্রিপ্টেড ব্যাকআপ ও রিস্টোর" else "Encrypted Backup & Restore",
+                    subtitle = if (isBn) "AES-256-GCM পাসওয়ার্ড-সুরক্ষিত অফলাইন ফাইল" else "AES-256-GCM encrypted offline .fmbak file",
+                    onClick = onOpenBackupRestore,
+                    testTag = "settings_open_backup"
+                )
+            }
+        }
+
+        // About Finance Manager
+        item {
+            SettingsSectionCard(
+                title = Strings.aboutApp(language),
+                icon = Icons.Default.Info
+            ) {
+                val versionLabel = if (isBn) {
+                    "সংস্করণ ${CurrencyFormatter.toBengaliDigits(BuildConfig.VERSION_NAME)}"
+                } else {
+                    "Version ${BuildConfig.VERSION_NAME}"
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = Strings.appName(language),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = versionLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Text(
+                        text = Strings.tagline(language),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (isBn) {
+                            "১০০% অফলাইন ব্যক্তিগত আর্থিক হিসাব। কোনো SMS পারমিশন নেওয়া হয় না, সমস্ত হিসাব পয়সা (integer) নিখুঁত এককে সংরক্ষিত হয়।"
+                        } else {
+                            "Offline-first personal finance ledger stored on your device. No SMS permission required; all amounts use exact integer poysha accounting."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    icon: ImageVector,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeOption(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 6.dp)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = fg,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun LanguagePill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SettingsRowItem(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    badgeCount: Int = 0,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(iconTint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (badgeCount > 0) {
+                Badge {
+                    Text(if (badgeCount > 9) "9+" else badgeCount.toString())
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

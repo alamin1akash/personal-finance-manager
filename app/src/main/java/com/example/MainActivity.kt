@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -42,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +92,7 @@ import com.example.ui.screens.BudgetsGoalsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.LoansScreen
 import com.example.ui.screens.ReportsScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.theme.FinanceManagerTheme
 import com.example.ui.theme.IncomeGreen
@@ -96,10 +103,11 @@ import com.example.util.Strings
 
 enum class AppScreen {
     DASHBOARD,
-    TRANSACTIONS,
     ACCOUNTS,
-    LOANS,
-    BUDGETS_AND_REPORTS
+    TRANSACTIONS,
+    BUDGETS_AND_REPORTS,
+    SETTINGS,
+    LOANS
 }
 
 class MainActivity : FragmentActivity() {
@@ -111,7 +119,12 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            FinanceManagerTheme {
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val language by viewModel.language.collectAsStateWithLifecycle()
+            FinanceManagerTheme(
+                themeMode = themeMode,
+                isBengali = language == AppLanguage.BN
+            ) {
                 MainApp(viewModel = viewModel)
             }
         }
@@ -122,6 +135,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun MainApp(viewModel: FinanceViewModel) {
     var currentScreen by remember { mutableStateOf(AppScreen.DASHBOARD) }
+    var reportsInitialSubTab by remember { mutableStateOf(0) }
 
     // Dialog state
     var showAddTxType by remember { mutableStateOf<TransactionType?>(null) }
@@ -170,6 +184,8 @@ fun MainApp(viewModel: FinanceViewModel) {
 
     // State flows from ViewModel
     val language by viewModel.language.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val hideBalances by viewModel.hideBalances.collectAsStateWithLifecycle()
     val totalBalance by viewModel.totalLiquidBalance.collectAsStateWithLifecycle()
     val monthlySummary by viewModel.monthlyStats.collectAsStateWithLifecycle()
     val loanMetrics by viewModel.loanSummary.collectAsStateWithLifecycle()
@@ -205,26 +221,31 @@ fun MainApp(viewModel: FinanceViewModel) {
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = Strings.appName(language),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "BDT ৳",
-                                fontSize = 11.sp,
+                                text = when (currentScreen) {
+                                    AppScreen.LOANS -> Strings.loansAndDebts(language)
+                                    else -> Strings.appName(language)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                maxLines = 1
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "BDT ৳",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
                     }
                 },
@@ -272,14 +293,15 @@ fun MainApp(viewModel: FinanceViewModel) {
                         )
                     }
 
-                    // Language Switcher button
+                    // Language Switcher button (48dp min touch target)
                     Box(
                         modifier = Modifier
-                            .padding(end = 12.dp)
+                            .padding(end = 10.dp)
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(20.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { viewModel.toggleLanguage() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("language_toggle_button")
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -289,9 +311,9 @@ fun MainApp(viewModel: FinanceViewModel) {
                                 modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isBn) "English" else "বাংলা",
+                                text = if (isBn) "EN" else "বাং",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -307,42 +329,45 @@ fun MainApp(viewModel: FinanceViewModel) {
         bottomBar = {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp
+                tonalElevation = 3.dp
             ) {
                 NavigationBarItem(
                     selected = currentScreen == AppScreen.DASHBOARD,
                     onClick = { currentScreen = AppScreen.DASHBOARD },
-                    icon = { Icon(Icons.Default.Home, contentDescription = Strings.dashboard(language)) },
-                    label = { Text(Strings.dashboard(language), fontSize = 11.sp) },
+                    icon = { Icon(Icons.Default.Home, contentDescription = Strings.navHome(language)) },
+                    label = { Text(Strings.navHome(language), fontSize = 11.sp, maxLines = 1) },
                     modifier = Modifier.testTag("nav_dashboard")
-                )
-                NavigationBarItem(
-                    selected = currentScreen == AppScreen.TRANSACTIONS,
-                    onClick = { currentScreen = AppScreen.TRANSACTIONS },
-                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = Strings.transactions(language)) },
-                    label = { Text(Strings.transactions(language), fontSize = 11.sp) },
-                    modifier = Modifier.testTag("nav_transactions")
                 )
                 NavigationBarItem(
                     selected = currentScreen == AppScreen.ACCOUNTS,
                     onClick = { currentScreen = AppScreen.ACCOUNTS },
-                    icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = Strings.accounts(language)) },
-                    label = { Text(Strings.accounts(language), fontSize = 11.sp) },
+                    icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = Strings.navWallets(language)) },
+                    label = { Text(Strings.navWallets(language), fontSize = 11.sp, maxLines = 1) },
                     modifier = Modifier.testTag("nav_accounts")
                 )
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.LOANS,
-                    onClick = { currentScreen = AppScreen.LOANS },
-                    icon = { Icon(Icons.Default.Handshake, contentDescription = Strings.loansAndDebts(language)) },
-                    label = { Text(Strings.loansAndDebts(language), fontSize = 11.sp) },
-                    modifier = Modifier.testTag("nav_loans")
+                    selected = currentScreen == AppScreen.TRANSACTIONS,
+                    onClick = { currentScreen = AppScreen.TRANSACTIONS },
+                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = Strings.navTransactions(language)) },
+                    label = { Text(Strings.navTransactions(language), fontSize = 11.sp, maxLines = 1) },
+                    modifier = Modifier.testTag("nav_transactions")
                 )
                 NavigationBarItem(
                     selected = currentScreen == AppScreen.BUDGETS_AND_REPORTS,
-                    onClick = { currentScreen = AppScreen.BUDGETS_AND_REPORTS },
-                    icon = { Icon(Icons.Default.BarChart, contentDescription = Strings.reports(language)) },
-                    label = { Text(Strings.reports(language), fontSize = 11.sp) },
+                    onClick = {
+                        reportsInitialSubTab = 0
+                        currentScreen = AppScreen.BUDGETS_AND_REPORTS
+                    },
+                    icon = { Icon(Icons.Default.BarChart, contentDescription = Strings.navReports(language)) },
+                    label = { Text(Strings.navReports(language), fontSize = 11.sp, maxLines = 1) },
                     modifier = Modifier.testTag("nav_reports")
+                )
+                NavigationBarItem(
+                    selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.LOANS,
+                    onClick = { currentScreen = AppScreen.SETTINGS },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = Strings.navSettings(language)) },
+                    label = { Text(Strings.navSettings(language), fontSize = 11.sp, maxLines = 1) },
+                    modifier = Modifier.testTag("nav_settings")
                 )
             }
         }
@@ -350,77 +375,120 @@ fun MainApp(viewModel: FinanceViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
-            when (currentScreen) {
-                AppScreen.DASHBOARD -> DashboardScreen(
-                    totalBalance = totalBalance,
-                    monthlySummary = monthlySummary,
-                    loanMetrics = loanMetrics,
-                    accounts = accounts,
-                    accountBalances = accountBalances,
-                    recentTransactions = transactionDetails,
-                    language = language,
-                    onAddIncomeClick = { showAddTxType = TransactionType.INCOME },
-                    onAddExpenseClick = { showAddTxType = TransactionType.EXPENSE },
-                    onTransferClick = { showTransferDialog = true },
-                    onAddLoanClick = { showAddLoanDialog = true },
-                    onViewAllTransactions = { currentScreen = AppScreen.TRANSACTIONS },
-                    onViewAccounts = { currentScreen = AppScreen.ACCOUNTS },
-                    onViewLoans = { currentScreen = AppScreen.LOANS },
-                    onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
-                    onEditTransaction = { transactionToEdit = it.transaction },
-                    onAccountClick = { account -> accountToViewDetails = account },
-                    pendingAutoSyncCount = pendingCount,
-                    onAutoSyncClick = { showAutoSyncDialog = true }
-                )
-
-                AppScreen.TRANSACTIONS -> TransactionsScreen(
-                    transactionDetails = transactionDetails,
-                    accounts = accounts,
-                    categories = categories,
-                    language = language,
-                    onAddTransactionClick = { showAddTxType = TransactionType.EXPENSE },
-                    onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
-                    onEditTransaction = { transactionToEdit = it.transaction }
-                )
-
-                AppScreen.ACCOUNTS -> AccountsScreen(
-                    accounts = accounts,
-                    accountBalances = accountBalances,
-                    totalBalance = totalBalance,
-                    language = language,
-                    onAddAccountClick = { showAddAccountDialog = true },
-                    onTransferClick = { showTransferDialog = true },
-                    onAccountClick = { account -> accountToViewDetails = account }
-                )
-
-                AppScreen.LOANS -> LoansScreen(
-                    loans = loans,
-                    loanMetrics = loanMetrics,
-                    totalLiquidBalance = totalBalance,
-                    language = language,
-                    onAddLoanClick = { showAddLoanDialog = true },
-                    onPaymentClick = { loan -> loanToPay = loan },
-                    onLoanClick = { loan -> loanToViewDetails = loan },
-                    onDeleteLoan = { loan -> viewModel.deleteLoan(loan) }
-                )
-
-                AppScreen.BUDGETS_AND_REPORTS -> {
-                    BudgetsAndReportsCombinedScreen(
-                        budgets = budgets,
-                        savingsGoals = savingsGoals,
-                        categories = categories,
-                        transactions = allTransactions,
-                        accounts = accounts,
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+                },
+                label = "main_screen_transition"
+            ) { screen ->
+                when (screen) {
+                    AppScreen.DASHBOARD -> DashboardScreen(
+                        totalBalance = totalBalance,
                         monthlySummary = monthlySummary,
-                        currentMonthYear = viewModel.currentMonthYear,
+                        loanMetrics = loanMetrics,
+                        accounts = accounts,
+                        accountBalances = accountBalances,
+                        recentTransactions = transactionDetails,
+                        allTransactions = allTransactions,
                         language = language,
-                        onSetBudgetClick = { showSetBudgetDialog = true },
-                        onAddGoalClick = { showAddGoalDialog = true },
-                        onAdjustGoal = { goal, delta -> viewModel.adjustSavingsGoal(goal, delta) },
-                        onDeleteBudget = { budget -> viewModel.deleteBudget(budget) },
-                        onDeleteGoal = { goal -> viewModel.deleteSavingsGoal(goal) }
+                        onAddIncomeClick = { showAddTxType = TransactionType.INCOME },
+                        onAddExpenseClick = { showAddTxType = TransactionType.EXPENSE },
+                        onTransferClick = { showTransferDialog = true },
+                        onAddLoanClick = { showAddLoanDialog = true },
+                        onViewReportsClick = {
+                            reportsInitialSubTab = 0
+                            currentScreen = AppScreen.BUDGETS_AND_REPORTS
+                        },
+                        onViewAllTransactions = { currentScreen = AppScreen.TRANSACTIONS },
+                        onViewAccounts = { currentScreen = AppScreen.ACCOUNTS },
+                        onViewLoans = { currentScreen = AppScreen.LOANS },
+                        onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
+                        onEditTransaction = { transactionToEdit = it.transaction },
+                        onAccountClick = { account -> accountToViewDetails = account },
+                        pendingAutoSyncCount = pendingCount,
+                        onAutoSyncClick = { showAutoSyncDialog = true },
+                        hideBalances = hideBalances,
+                        onToggleHideBalances = { viewModel.toggleHideBalances() }
+                    )
+
+                    AppScreen.TRANSACTIONS -> TransactionsScreen(
+                        transactionDetails = transactionDetails,
+                        accounts = accounts,
+                        categories = categories,
+                        language = language,
+                        onAddTransactionClick = { showAddTxType = TransactionType.EXPENSE },
+                        onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
+                        onEditTransaction = { transactionToEdit = it.transaction },
+                        pendingAutoSyncCount = pendingCount,
+                        onReviewInboxClick = { showAutoSyncDialog = true }
+                    )
+
+                    AppScreen.ACCOUNTS -> AccountsScreen(
+                        accounts = accounts,
+                        accountBalances = accountBalances,
+                        totalBalance = totalBalance,
+                        allTransactions = allTransactions,
+                        language = language,
+                        onAddAccountClick = { showAddAccountDialog = true },
+                        onTransferClick = { showTransferDialog = true },
+                        onAccountClick = { account -> accountToViewDetails = account },
+                        hideBalances = hideBalances,
+                        onToggleHideBalances = { viewModel.toggleHideBalances() }
+                    )
+
+                    AppScreen.LOANS -> LoansScreen(
+                        loans = loans,
+                        loanMetrics = loanMetrics,
+                        totalLiquidBalance = totalBalance,
+                        language = language,
+                        onAddLoanClick = { showAddLoanDialog = true },
+                        onPaymentClick = { loan -> loanToPay = loan },
+                        onLoanClick = { loan -> loanToViewDetails = loan },
+                        onDeleteLoan = { loan -> viewModel.deleteLoan(loan) }
+                    )
+
+                    AppScreen.BUDGETS_AND_REPORTS -> {
+                        BudgetsAndReportsCombinedScreen(
+                            budgets = budgets,
+                            savingsGoals = savingsGoals,
+                            categories = categories,
+                            transactions = allTransactions,
+                            accounts = accounts,
+                            monthlySummary = monthlySummary,
+                            currentMonthYear = viewModel.currentMonthYear,
+                            language = language,
+                            initialSubTab = reportsInitialSubTab,
+                            onSetBudgetClick = { showSetBudgetDialog = true },
+                            onAddGoalClick = { showAddGoalDialog = true },
+                            onAdjustGoal = { goal, delta -> viewModel.adjustSavingsGoal(goal, delta) },
+                            onDeleteBudget = { budget -> viewModel.deleteBudget(budget) },
+                            onDeleteGoal = { goal -> viewModel.deleteSavingsGoal(goal) }
+                        )
+                    }
+
+                    AppScreen.SETTINGS -> SettingsScreen(
+                        language = language,
+                        themeMode = themeMode,
+                        hideBalances = hideBalances,
+                        isBiometricEnabled = isBiometricEnabled,
+                        isPinEnabled = BiometricAuthManager.isPinEnabled(context),
+                        isListenerGranted = isListenerGranted,
+                        pendingReviewCount = pendingCount,
+                        onSelectTheme = { mode -> viewModel.setThemeMode(mode) },
+                        onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
+                        onToggleHideBalances = { viewModel.toggleHideBalances() },
+                        onOpenLoans = { currentScreen = AppScreen.LOANS },
+                        onOpenBudgets = {
+                            reportsInitialSubTab = 1
+                            currentScreen = AppScreen.BUDGETS_AND_REPORTS
+                        },
+                        onOpenReviewInbox = { showAutoSyncDialog = true },
+                        onOpenSecurity = { showSecurityDialog = true },
+                        onOpenBackupRestore = { showBackupRestoreDialog = true }
                     )
                 }
             }
@@ -760,13 +828,14 @@ fun BudgetsAndReportsCombinedScreen(
     monthlySummary: com.example.ui.MonthlySummary,
     currentMonthYear: String,
     language: AppLanguage,
+    initialSubTab: Int = 0,
     onSetBudgetClick: () -> Unit,
     onAddGoalClick: () -> Unit,
     onAdjustGoal: (SavingsGoal, Double) -> Unit,
     onDeleteBudget: (com.example.data.model.Budget) -> Unit,
     onDeleteGoal: (SavingsGoal) -> Unit
 ) {
-    var subTab by remember { mutableStateOf(0) } // 0: Reports & CSV, 1: Budgets & Goals
+    var subTab by remember(initialSubTab) { mutableStateOf(initialSubTab) } // 0: Reports & CSV, 1: Budgets & Goals
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Sub-tabs row
@@ -775,7 +844,7 @@ fun BudgetsAndReportsCombinedScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                 .padding(4.dp)
         ) {
             Box(
@@ -784,12 +853,12 @@ fun BudgetsAndReportsCombinedScreen(
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (subTab == 0) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable { subTab = 0 }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = Strings.reports(language),
-                    color = if (subTab == 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (subTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
@@ -801,12 +870,12 @@ fun BudgetsAndReportsCombinedScreen(
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (subTab == 1) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable { subTab = 1 }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = Strings.budgetsAndGoals(language),
-                    color = if (subTab == 1) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (subTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )

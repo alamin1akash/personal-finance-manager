@@ -70,6 +70,29 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         _language.value = lang
     }
 
+    // Theme mode preference (Light / Dark / System)
+    private val _themeMode = MutableStateFlow(
+        com.example.util.ThemePreferenceManager.getThemeMode(application)
+    )
+    val themeMode: StateFlow<com.example.util.AppThemeMode> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: com.example.util.AppThemeMode) {
+        _themeMode.value = mode
+        com.example.util.ThemePreferenceManager.setThemeMode(getApplication(), mode)
+    }
+
+    // Balance privacy masking toggle
+    private val _hideBalances = MutableStateFlow(
+        com.example.util.ThemePreferenceManager.isBalanceHidden(application)
+    )
+    val hideBalances: StateFlow<Boolean> = _hideBalances.asStateFlow()
+
+    fun toggleHideBalances() {
+        val next = !_hideBalances.value
+        _hideBalances.value = next
+        com.example.util.ThemePreferenceManager.setBalanceHidden(getApplication(), next)
+    }
+
     // Base flows
     val allAccounts: StateFlow<List<Account>> = repository.allAccounts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

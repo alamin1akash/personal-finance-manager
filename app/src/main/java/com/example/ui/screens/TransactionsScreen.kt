@@ -97,6 +97,8 @@ fun TransactionsScreen(
     onAddTransactionClick: () -> Unit,
     onDeleteTransaction: (TransactionDetail) -> Unit,
     onEditTransaction: ((TransactionDetail) -> Unit)? = null,
+    pendingAutoSyncCount: Int = 0,
+    onReviewInboxClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -275,6 +277,38 @@ fun TransactionsScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(8.dp))
+
+            // 0. Review Inbox quick banner when alerts are pending or shortcut available
+            if (onReviewInboxClick != null && pendingAutoSyncCount > 0) {
+                Surface(
+                    onClick = onReviewInboxClick,
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .testTag("transactions_review_inbox_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = Strings.pendingBannerTitle(pendingAutoSyncCount, language),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = Strings.reviewInbox(language),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
 
             // 1. Search Bar with Clear Button
             OutlinedTextField(

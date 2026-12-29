@@ -469,6 +469,17 @@ fun ReportsScreen(
             )
         }
 
+        // 3.5 Animated Income vs Expense Comparison Chart
+        item {
+            com.example.ui.components.IncomeExpenseChartCard(
+                income = totalIncome,
+                expense = totalExpense,
+                language = language,
+                title = "$periodTitle • ${Strings.incomeVsExpense(language)}",
+                modifier = Modifier.testTag("reports_income_expense_chart")
+            )
+        }
+
         // 4. Digital Multi-Format Export Section (PDF, JPG, Excel)
         item {
             Card(

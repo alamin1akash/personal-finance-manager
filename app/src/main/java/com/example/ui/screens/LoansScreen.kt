@@ -122,8 +122,8 @@ fun LoansScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF1E3A8A), Color(0xFF3B82F6))
+                            Brush.linearGradient(
+                                colors = listOf(com.example.ui.theme.DeepNavy, com.example.ui.theme.EmeraldPrimary, com.example.ui.theme.EmeraldPrimaryBright)
                             )
                         )
                         .padding(16.dp)
@@ -427,11 +427,11 @@ private fun LoanCard(
                         )
                     }
 
-                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onDelete) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
                             contentDescription = "Delete",
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

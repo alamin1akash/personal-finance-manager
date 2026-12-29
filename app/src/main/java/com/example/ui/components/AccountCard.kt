@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Account
 import com.example.data.model.AccountType
+import com.example.ui.theme.ExpenseRed
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 
@@ -41,6 +44,8 @@ fun AccountItemCard(
     language: AppLanguage,
     onClick: () -> Unit = {},
     onEditClick: (() -> Unit)? = null,
+    hideBalance: Boolean = false,
+    subtitleOverride: String? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -48,6 +53,21 @@ fun AccountItemCard(
         Color(android.graphics.Color.parseColor(account.colorHex))
     } catch (_: Exception) {
         MaterialTheme.colorScheme.primary
+    }
+    val masked = WalletHierarchyHelper.maskAccountNumber(account.last4Digits)
+    val defaultTypeLabel = when (account.type) {
+        AccountType.CASH -> if (isBn) "ক্যাশ ওয়ালেট" else "Cash Wallet"
+        AccountType.BANK -> if (isBn) "ব্যাংক হিসাব" else "Bank Account"
+        AccountType.BKASH -> "bKash"
+        AccountType.NAGAD -> "Nagad"
+        AccountType.OTHER -> if (isBn) "ওয়ালেট" else "Wallet"
+    }
+    val subtitle = buildString {
+        append(subtitleOverride ?: defaultTypeLabel)
+        if (masked.isNotEmpty()) {
+            append(" • ")
+            append(masked)
+        }
     }
 
     Card(
@@ -61,7 +81,7 @@ fun AccountItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(start = 14.dp, end = if (onEditClick != null) 4.dp else 14.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -73,60 +93,55 @@ fun AccountItemCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(accountColor.copy(alpha = 0.15f)),
+                        .background(accountColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = IconHelper.getIcon(account.iconName),
                         contentDescription = null,
                         tint = accountColor,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isBn) account.nameBn else account.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = when (account.type) {
-                            AccountType.CASH -> if (isBn) "ক্যাশ ওয়ালেট" else "Cash Wallet"
-                            AccountType.BANK -> if (isBn) "ব্যাংক হিসাব" else "Bank Account"
-                            AccountType.BKASH -> "bKash"
-                            AccountType.NAGAD -> "Nagad"
-                            AccountType.OTHER -> if (isBn) "অন্যান্য" else "Other"
-                        },
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = CurrencyFormatter.format(balance, isBn),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (balance >= 0) MaterialTheme.colorScheme.onSurface else Color(0xFFC62828)
-                    )
-                }
+                Text(
+                    text = if (hideBalance) "৳ ••••" else CurrencyFormatter.format(balance, isBn),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (balance >= 0) MaterialTheme.colorScheme.onSurface else ExpenseRed,
+                    maxLines = 1
+                )
 
                 if (onEditClick != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    androidx.compose.material3.IconButton(
-                        onClick = onEditClick,
-                        modifier = Modifier.size(36.dp)
-                    ) {
+                    IconButton(onClick = onEditClick) {
                         Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Default.ChevronRight,
+                            imageVector = Icons.Default.ChevronRight,
                             contentDescription = "View Statement",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -141,6 +156,7 @@ fun AccountCompactPill(
     balance: Double,
     language: AppLanguage,
     onClick: () -> Unit = {},
+    hideBalance: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -149,18 +165,17 @@ fun AccountCompactPill(
     } catch (_: Exception) {
         MaterialTheme.colorScheme.primary
     }
+    val masked = WalletHierarchyHelper.maskAccountNumber(account.last4Digits)
 
     Card(
         modifier = modifier
-            .width(148.dp)
+            .width(156.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp)
-        ) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -168,9 +183,9 @@ fun AccountCompactPill(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(accountColor.copy(alpha = 0.15f)),
+                        .background(accountColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -181,10 +196,16 @@ fun AccountCompactPill(
                     )
                 }
 
+                val categoryTag = when (WalletHierarchyHelper.classifyCategory(account)) {
+                    WalletCategory.CASH -> "CASH"
+                    WalletCategory.BANK -> "BANK"
+                    WalletCategory.MFS -> "MFS"
+                    WalletCategory.CRYPTO -> "CRYPTO"
+                }
                 Text(
-                    text = account.type.name,
+                    text = categoryTag,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -193,18 +214,32 @@ fun AccountCompactPill(
 
             Text(
                 text = if (isBn) account.nameBn else account.name,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface
             )
+
+            if (masked.isNotEmpty()) {
+                Text(
+                    text = masked,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            } else {
+                Spacer(modifier = Modifier.height(2.dp))
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = CurrencyFormatter.formatCompact(balance, isBn),
+                text = if (hideBalance) "৳ ••••" else CurrencyFormatter.formatCompact(balance, isBn),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = accountColor
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
             )
         }
     }
