@@ -71,7 +71,7 @@ class AdminAccessSystemTest {
         var logoutCalls = 0
         var signInCalls = 0
         val auditRecords = mutableListOf<AdminAuditRecord>()
-        val families = listOf(
+        val families = mutableListOf(
             AdminFamilySummary("fam-1", "Rahman Family", "BDT", false, "owner-1", "Rahman", 3, 2, 150000L, "2026-12-01"),
             AdminFamilySummary("fam-2", "Karim Family", "BDT", false, "owner-2", "Karim", 2, 1, 75000L, "2026-12-05")
         )
@@ -109,7 +109,44 @@ class AdminAccessSystemTest {
                     createdAt = "2026-12-29T15:00:00Z"
                 )
             )
-            return Result.success(families)
+            return Result.success(families.toList())
+        }
+
+        override suspend fun createFamily(accessToken: String, name: String, currency: String): Result<AdminFamilySummary> {
+            if (nextRole.role != AppAccessRole.SUPER_ADMIN || nextRole.isRestricted) {
+                return Result.failure(SecurityException("FORBIDDEN: SUPER_ADMIN access required"))
+            }
+            val clean = name.trim()
+            if (clean.length < 2) {
+                return Result.failure(IllegalArgumentException("Family name must be at least 2 characters"))
+            }
+            val created = AdminFamilySummary(
+                id = "fam-${families.size + 1}",
+                name = clean,
+                currency = currency.trim().uppercase().ifBlank { "BDT" },
+                isArchived = false,
+                ownerUserId = nextRole.userId,
+                ownerName = "Admin",
+                activeMemberCount = 1L,
+                sharedWalletCount = 0L,
+                sharedBalancePoysha = 0L,
+                createdAt = "2026-12-29T16:00:00Z"
+            )
+            families.add(created)
+            auditRecords.add(
+                AdminAuditRecord(
+                    id = "aud-${auditRecords.size + 1}",
+                    adminUserId = nextRole.userId,
+                    adminName = "Admin",
+                    action = "ADMIN_CREATE_FAMILY",
+                    targetFamilyId = created.id,
+                    targetFamilyName = created.name,
+                    targetUserId = "",
+                    summary = "Created family: ${created.name}",
+                    createdAt = created.createdAt
+                )
+            )
+            return Result.success(created)
         }
 
         override suspend fun getFamilyOverview(accessToken: String, familyId: String): Result<AdminFamilyOverview> {
@@ -273,6 +310,31 @@ class AdminAccessSystemTest {
         assertTrue(manager.signInAsAdmin("not-an-email", "StrongPass!1").isFailure)
         assertTrue(manager.signInAsAdmin("admin@example.com", "123").isFailure)
         assertEquals(0, gateway.signInCalls)
+    }
+
+    @Test
+    fun superAdminCanCreateFamilyAndNonAdminsAreRejected() = runTest {
+        val adminGateway = FakeAdminGateway().apply {
+            nextSession = validSession("admin-1")
+            nextRole = VerifiedRoleInfo("admin-1", AppAccessRole.SUPER_ADMIN, false)
+        }
+        val manager = AdminAuthManager(adminStore, adminGateway)
+        assertTrue(manager.signInAsAdmin("admin@example.com", "StrongPass!1").isSuccess)
+        val token = manager.getValidAccessToken()!!
+
+        val created = adminGateway.createFamily(token, "New Demo House", "bdt").getOrThrow()
+        assertEquals("New Demo House", created.name)
+        assertEquals("BDT", created.currency)
+        assertEquals(3, adminGateway.families.size)
+        assertEquals("ADMIN_CREATE_FAMILY", adminGateway.auditRecords.last().action)
+        assertEquals(created.id, adminGateway.auditRecords.last().targetFamilyId)
+
+        for (role in listOf(AppAccessRole.FAMILY_OWNER, AppAccessRole.FAMILY_MEMBER)) {
+            adminGateway.nextRole = VerifiedRoleInfo("user-${role.name}", role, false)
+            val attempt = adminGateway.createFamily(token, "Unauthorized Family", "BDT")
+            assertTrue("Non-admin $role must not create family", attempt.isFailure)
+        }
+        assertEquals(3, adminGateway.families.size)
     }
 
     @Test

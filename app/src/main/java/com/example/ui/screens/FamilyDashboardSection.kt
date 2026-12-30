@@ -93,6 +93,7 @@ internal fun FamilyDashboardContent(
     conflictCount: Int,
     authState: AuthUiState,
     isCloudSyncEnabled: Boolean,
+    canCreateFamily: Boolean = false,
     onCreateFamily: () -> Unit,
     onJoinFamily: () -> Unit,
     onGenerateInvite: () -> Unit,
@@ -326,14 +327,16 @@ internal fun FamilyDashboardContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    FamilyQuickActionItem(
-                        icon = Icons.Default.Add,
-                        label = if (isBn) "তৈরি" else "Create",
-                        tint = EmeraldPrimary,
-                        onClick = onCreateFamily,
-                        testTag = "family_qa_create",
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (canCreateFamily) {
+                        FamilyQuickActionItem(
+                            icon = Icons.Default.Add,
+                            label = if (isBn) "তৈরি" else "Create",
+                            tint = EmeraldPrimary,
+                            onClick = onCreateFamily,
+                            testTag = "family_qa_create",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     FamilyQuickActionItem(
                         icon = Icons.Default.QrCode2,
                         label = if (isBn) "আমন্ত্রণ" else "Invite",
@@ -462,20 +465,30 @@ internal fun FamilyDashboardContent(
                 }
                 if (activeMembers.isEmpty()) {
                     Text(
-                        text = if (isBn) {
-                            "এখনো কোনো পরিবার গ্রুপ নেই। নতুন পরিবার তৈরি করুন অথবা আমন্ত্রণ কোড দিয়ে যোগ দিন।"
+                        text = if (canCreateFamily) {
+                            if (isBn) {
+                                "এখনো কোনো পরিবার গ্রুপ নেই। নতুন পরিবার তৈরি করুন অথবা আমন্ত্রণ কোড দিয়ে যোগ দিন।"
+                            } else {
+                                "No family group yet. Create a family or join using an invite code."
+                            }
                         } else {
-                            "No family group yet. Create a family or join using an invite code."
+                            if (isBn) {
+                                "এখনো কোনো পরিবারে যুক্ত হননি। শুধুমাত্র অ্যাডমিন নতুন পরিবার তৈরি করতে পারেন; আমন্ত্রণ কোড পেলে যোগ দিন।"
+                            } else {
+                                "No family assigned yet. Only Super Admin can create families; join using your invite code."
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onCreateFamily,
-                            modifier = Modifier.weight(1f).testTag("family_empty_create")
-                        ) {
-                            Text(if (isBn) "পরিবার তৈরি" else "Create Family")
+                        if (canCreateFamily) {
+                            Button(
+                                onClick = onCreateFamily,
+                                modifier = Modifier.weight(1f).testTag("family_empty_create")
+                            ) {
+                                Text(if (isBn) "পরিবার তৈরি" else "Create Family")
+                            }
                         }
                         Surface(
                             modifier = Modifier

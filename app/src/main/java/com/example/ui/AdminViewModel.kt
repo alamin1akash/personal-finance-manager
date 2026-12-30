@@ -95,6 +95,34 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             .onFailure { _statusMessage.value = it.message }
     }
 
+    fun createFamily(name: String, currency: String = "BDT", onSuccess: (AdminFamilySummary) -> Unit = {}) {
+        val cleanName = name.trim()
+        if (cleanName.length < 2) {
+            _statusMessage.value = "Family name must be at least 2 characters."
+            return
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            val token = authManager.getValidAccessToken()
+            if (token == null) {
+                _statusMessage.value = "Admin session expired. Please sign in again."
+                _isLoading.value = false
+                return@launch
+            }
+            gateway.createFamily(token, cleanName, currency).fold(
+                onSuccess = { created ->
+                    _statusMessage.value = "Created family '${created.name}' (logged)."
+                    refreshDashboardInternal()
+                    onSuccess(created)
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "Failed to create family."
+                }
+            )
+            _isLoading.value = false
+        }
+    }
+
     fun openFamilyOverview(familyId: String) {
         viewModelScope.launch {
             _isLoading.value = true

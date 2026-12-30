@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +80,7 @@ import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 
+import com.example.ui.components.LocalSuccessToast
 import com.example.ui.theme.AppIconBrandingManager
 import com.example.ui.theme.ThemeStudioManager
 
@@ -100,6 +104,10 @@ fun AdminConsoleScreen(
 
     var activeTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Families, 2: Audit Log, 3: Themes
     var localThemeBanner by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var showCreateFamilyDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var newFamilyName by remember { androidx.compose.runtime.mutableStateOf("") }
+    var newFamilyCurrency by remember { androidx.compose.runtime.mutableStateOf("BDT") }
+    val toast = LocalSuccessToast.current
 
     LaunchedEffect(Unit) {
         adminViewModel.refreshDashboard()
@@ -336,10 +344,23 @@ fun AdminConsoleScreen(
                 1 -> {
                     val overview = selectedOverview
                     if (overview == null) {
+                        item {
+                            Button(
+                                onClick = { showCreateFamilyDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("admin_open_create_family_button"),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (isBn) "নতুন পরিবার তৈরি করুন (Admin)" else "Create New Family (Admin Only)")
+                            }
+                        }
                         if (families.isEmpty()) {
                             item {
                                 Text(
-                                    text = if (isBn) "কোনো নিবন্ধিত পরিবার পাওয়া যায়নি।" else "No registered families found yet.",
+                                    text = if (isBn) "কোনো নিবন্ধিত পরিবার পাওয়া যায়নি। উপরে 'নতুন পরিবার তৈরি করুন' চাপুন।" else "No registered families yet. Tap Create New Family above.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
@@ -528,6 +549,71 @@ fun AdminConsoleScreen(
                 }
             }
         }
+    }
+
+    if (showCreateFamilyDialog && authState is AdminAuthState.Authorized) {
+        AlertDialog(
+            onDismissRequest = { showCreateFamilyDialog = false },
+            title = {
+                Text(if (isBn) "নতুন পরিবার তৈরি করুন" else "Create New Family")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isBn) {
+                            "শুধুমাত্র যাচাইকৃত SUPER_ADMIN নতুন পরিবার তৈরি করতে পারেন। এই কাজটি অডিট লগে সংরক্ষিত হবে।"
+                        } else {
+                            "Only verified SUPER_ADMIN can create families. This action is recorded in the immutable audit log."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = newFamilyName,
+                        onValueChange = { newFamilyName = it },
+                        label = { Text(if (isBn) "পরিবারের নাম" else "Family Name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_create_family_name_input")
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("BDT", "USD", "EUR").forEach { code ->
+                            FilterChip(
+                                selected = newFamilyCurrency == code,
+                                onClick = { newFamilyCurrency = code },
+                                label = { Text(code) },
+                                modifier = Modifier.testTag("admin_currency_$code")
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val nameToCreate = newFamilyName.trim()
+                        val currencyToUse = newFamilyCurrency
+                        showCreateFamilyDialog = false
+                        adminViewModel.createFamily(nameToCreate, currencyToUse) { created ->
+                            newFamilyName = ""
+                            toast?.show(
+                                if (isBn) "'${created.name}' সফলভাবে তৈরি হয়েছে" else "Family '${created.name}' created"
+                            )
+                        }
+                    },
+                    enabled = !isLoading && newFamilyName.trim().length >= 2,
+                    modifier = Modifier.testTag("admin_create_family_confirm_button")
+                ) {
+                    Text(if (isBn) "তৈরি করুন" else "Create")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateFamilyDialog = false }) {
+                    Text(if (isBn) "বাতিল" else "Cancel")
+                }
+            }
+        )
     }
 }
 

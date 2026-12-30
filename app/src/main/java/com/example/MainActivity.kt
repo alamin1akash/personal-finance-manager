@@ -309,6 +309,9 @@ fun MainApp(
 
     fun handleLogout() {
         familyViewModel.signOut()
+        if (adminAuthState is AdminAuthState.Authorized) {
+            adminViewModel.signOut()
+        }
         // Theme, language, profile, and biometric preferences stay safely preserved per user
         currentScreen = AppScreen.WELCOME
         toast?.show(if (isBn) "সফলভাবে লগআউট হয়েছে" else "Logged out safely")
@@ -326,7 +329,7 @@ fun MainApp(
                 when (LaunchFlowController.resolveDestination(hasValidSession, lockConfigured)) {
                     LaunchDestination.BIOMETRIC_LOCK -> {
                         isAppLocked = true
-                        currentScreen = if (adminAuthState is AdminAuthState.Authorized) {
+                        currentScreen = if (adminAuthState is AdminAuthState.Authorized && authState !is AuthUiState.SignedIn) {
                             AppScreen.ADMIN_CONSOLE
                         } else {
                             AppScreen.DASHBOARD
@@ -334,15 +337,15 @@ fun MainApp(
                     }
                     LaunchDestination.DASHBOARD -> {
                         isAppLocked = false
-                        currentScreen = if (adminAuthState is AdminAuthState.Authorized) {
+                        currentScreen = if (adminAuthState is AdminAuthState.Authorized && authState !is AuthUiState.SignedIn) {
                             AppScreen.ADMIN_CONSOLE
                         } else {
                             AppScreen.DASHBOARD
                         }
                     }
                     LaunchDestination.LOGIN -> {
-                        // Offline-first personal mode: if app lock is configured, gate immediately
-                        isAppLocked = lockConfigured
+                        // Always land directly on the Login screen when signed out
+                        isAppLocked = false
                         currentScreen = AppScreen.WELCOME
                     }
                 }
@@ -559,16 +562,17 @@ fun MainApp(
                 when (screen) {
                     AppScreen.WELCOME -> WelcomeAccessScreen(
                         adminViewModel = adminViewModel,
+                        familyViewModel = familyViewModel,
                         language = language,
                         onToggleLanguage = { viewModel.toggleLanguage() },
                         onFamilyAction = { action ->
                             familyInitialTab = when (action) {
-                                FamilyEntryAction.CREATE_FAMILY -> 2
                                 FamilyEntryAction.OWNER_LOGIN -> 5
                                 FamilyEntryAction.JOIN_FAMILY -> 2
                             }
                             currentScreen = AppScreen.FAMILY
                         },
+                        onMemberSignedIn = { currentScreen = AppScreen.DASHBOARD },
                         onContinuePersonal = { currentScreen = AppScreen.DASHBOARD },
                         onAdminAuthorized = {
                             val authorized = adminAuthState as? AdminAuthState.Authorized
@@ -756,7 +760,8 @@ fun MainApp(
                         transactionDetails = transactionDetails,
                         hideBalances = hideBalances,
                         language = language,
-                        initialTab = familyInitialTab
+                        initialTab = familyInitialTab,
+                        canCreateFamily = adminAuthState is AdminAuthState.Authorized
                     )
                 }
             }

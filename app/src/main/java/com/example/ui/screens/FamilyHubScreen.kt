@@ -113,6 +113,7 @@ fun FamilyHubScreen(
     hideBalances: Boolean = false,
     language: AppLanguage,
     initialTab: Int = 0,
+    canCreateFamily: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -336,7 +337,10 @@ fun FamilyHubScreen(
                         conflictCount = conflicts.size,
                         authState = authState,
                         isCloudSyncEnabled = isCloudSyncEnabled,
-                        onCreateFamily = { showCreateFamily = true },
+                        canCreateFamily = canCreateFamily,
+                        onCreateFamily = {
+                            if (canCreateFamily) showCreateFamily = true
+                        },
                         onJoinFamily = { showAcceptInvite = true },
                         onGenerateInvite = {
                             activeGroup?.let { grp ->
@@ -377,6 +381,7 @@ fun FamilyHubScreen(
                     EmailAuthCard(
                         authState = authState,
                         language = language,
+                        allowSelfSignUp = canCreateFamily,
                         onSignIn = { email, password -> familyViewModel.signInWithEmail(email, password) },
                         onSignUp = { email, password -> familyViewModel.signUpWithEmail(email, password) },
                         onSignOut = { familyViewModel.signOut() }
@@ -435,18 +440,51 @@ fun FamilyHubScreen(
             }
 
             2 -> {
+                if (!canCreateFamily) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isBn) {
+                                        "নতুন পরিবার শুধুমাত্র SUPER_ADMIN তৈরি করতে পারবেন। যোগ দিতে অ্যাডমিনের দেওয়া আমন্ত্রণ কোড ব্যবহার করুন।"
+                                    } else {
+                                        "Only Super Admin can create new families. Use an Admin-issued invite code to join."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = { showCreateFamily = true },
-                            modifier = Modifier.weight(1f).testTag("open_create_family_button")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isBn) "পরিবার তৈরি" else "Create Family")
+                        if (canCreateFamily) {
+                            Button(
+                                onClick = { showCreateFamily = true },
+                                modifier = Modifier.weight(1f).testTag("open_create_family_button")
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (isBn) "পরিবার তৈরি" else "Create Family")
+                            }
                         }
                         OutlinedButton(
                             onClick = { showAcceptInvite = true },
@@ -459,7 +497,11 @@ fun FamilyHubScreen(
                 if (familyGroups.isEmpty()) {
                     item {
                         EmptyHintCard(
-                            text = if (isBn) "কোনো পরিবার গ্রুপ নেই। উপরে 'পরিবার তৈরি' বাটনে চাপুন।" else "No family groups yet. Create one or join using an invite code."
+                            text = if (canCreateFamily) {
+                                if (isBn) "কোনো পরিবার গ্রুপ নেই। উপরে 'পরিবার তৈরি' বাটনে চাপুন।" else "No family groups yet. Create one or join using an invite code."
+                            } else {
+                                if (isBn) "এখনো কোনো পরিবারে যুক্ত হননি। অ্যাডমিন পরিবার তৈরি করে আমন্ত্রণ কোড দিলে 'কোডে যোগ দিন' ব্যবহার করুন।" else "No family assigned yet. Ask your Super Admin to create a family and share an invite code."
+                            }
                         )
                     }
                 } else {
@@ -818,7 +860,7 @@ fun FamilyHubScreen(
     }
 
     // Dialogs
-    if (showCreateFamily) {
+    if (showCreateFamily && canCreateFamily) {
         CreateFamilyDialog(
             language = language,
             onDismiss = { showCreateFamily = false },
@@ -917,6 +959,7 @@ fun FamilyHubScreen(
 private fun EmailAuthCard(
     authState: AuthUiState,
     language: AppLanguage,
+    allowSelfSignUp: Boolean = false,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String) -> Unit,
     onSignOut: () -> Unit
@@ -1000,18 +1043,30 @@ private fun EmailAuthCard(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !isCreateAccountMode,
-                            onClick = { isCreateAccountMode = false },
-                            label = { Text(if (isBn) "সাইন ইন" else "Sign In") },
-                            modifier = Modifier.testTag("auth_mode_signin")
-                        )
-                        FilterChip(
-                            selected = isCreateAccountMode,
-                            onClick = { isCreateAccountMode = true },
-                            label = { Text(if (isBn) "নতুন অ্যাকাউন্ট" else "Create Account") },
-                            modifier = Modifier.testTag("auth_mode_signup")
+                    if (allowSelfSignUp) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !isCreateAccountMode,
+                                onClick = { isCreateAccountMode = false },
+                                label = { Text(if (isBn) "সাইন ইন" else "Sign In") },
+                                modifier = Modifier.testTag("auth_mode_signin")
+                            )
+                            FilterChip(
+                                selected = isCreateAccountMode,
+                                onClick = { isCreateAccountMode = true },
+                                label = { Text(if (isBn) "নতুন অ্যাকাউন্ট" else "Create Account") },
+                                modifier = Modifier.testTag("auth_mode_signup")
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (isBn) {
+                                "অ্যাকাউন্ট শুধুমাত্র অ্যাডমিন তৈরি করতে পারবেন। আপনার ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করুন।"
+                            } else {
+                                "Accounts are provisioned by Admin only. Sign in with your assigned credentials."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     OutlinedTextField(

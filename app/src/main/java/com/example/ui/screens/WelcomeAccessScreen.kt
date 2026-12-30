@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,10 +23,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -36,17 +34,19 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +66,9 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cloud.AdminAuthState
+import com.example.cloud.AuthUiState
 import com.example.ui.AdminViewModel
+import com.example.ui.FamilySyncViewModel
 import com.example.ui.components.BrandLogoView
 import com.example.ui.components.LocalSuccessToast
 import com.example.ui.theme.DeepNavy
@@ -75,7 +76,6 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.EmeraldPrimaryBright
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.LoanOrange
-import com.example.ui.theme.TransferBlue
 import com.example.ui.theme.LocalDynamicTheme
 import com.example.ui.theme.ThemeAccent
 import com.example.ui.theme.ThemeStudioManager
@@ -85,17 +85,23 @@ import com.example.util.BiometricCapability
 import com.example.util.Strings
 
 enum class FamilyEntryAction {
-    CREATE_FAMILY,
     OWNER_LOGIN,
     JOIN_FAMILY
 }
 
+/**
+ * Primary launch Login Screen shown immediately after Splash when signed out.
+ * Families and privileged accounts are created strictly by verified SUPER_ADMIN;
+ * no self-service Create Family or Create Account options are exposed here.
+ */
 @Composable
 fun WelcomeAccessScreen(
     adminViewModel: AdminViewModel,
+    familyViewModel: FamilySyncViewModel,
     language: AppLanguage,
     onToggleLanguage: () -> Unit,
     onFamilyAction: (FamilyEntryAction) -> Unit,
+    onMemberSignedIn: () -> Unit,
     onContinuePersonal: () -> Unit,
     onAdminAuthorized: () -> Unit,
     themeManager: ThemeStudioManager? = null,
@@ -105,16 +111,22 @@ fun WelcomeAccessScreen(
     val context = LocalContext.current
     val toast = LocalSuccessToast.current
     val isBiometricEnabled = remember { BiometricAuthManager.isBiometricSecurityEnabled(context) }
-    val adminAuthState by adminViewModel.authState.collectAsStateWithLifecycle()
-    val isLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
-    val hasRestorableAdmin = remember(adminAuthState) {
-        adminAuthState is AdminAuthState.Authorized
-    }
 
-    var showAdminForm by remember { mutableStateOf(false) }
+    val adminAuthState by adminViewModel.authState.collectAsStateWithLifecycle()
+    val adminLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
+    val memberAuthState by familyViewModel.authState.collectAsStateWithLifecycle()
+    val hasRestorableAdmin = adminAuthState is AdminAuthState.Authorized
+
+    // 0: Family / Member Login, 1: Admin Login (SUPER_ADMIN only)
+    var loginTab by remember { mutableIntStateOf(0) }
+
+    var memberEmail by remember { mutableStateOf("") }
+    var memberPassword by remember { mutableStateOf("") }
+    var memberPasswordVisible by remember { mutableStateOf(false) }
+
     var adminEmail by remember { mutableStateOf("") }
     var adminPassword by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
+    var adminPasswordVisible by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -122,7 +134,7 @@ fun WelcomeAccessScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp)
             .testTag("welcome_access_screen"),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Brand Hero Banner
@@ -186,17 +198,17 @@ fun WelcomeAccessScreen(
                             )
                             Text(
                                 text = if (isBn) {
-                                    "ব্যক্তিগত ও পারিবারিক আর্থিক ব্যবস্থাপনা"
+                                    "নিরাপদ লগইন • পরিবার শুধুমাত্র অ্যাডমিন তৈরি করতে পারবেন"
                                 } else {
-                                    "Personal & Family Finance Management"
+                                    "Secure Login • Admin-managed families & access"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.88f)
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AccessBadgePill(if (isBn) "৩-রোল নিরাপত্তা" else "3-Role RBAC")
-                            AccessBadgePill(if (isBn) "সার্ভার অডিট লগ" else "Audited Admin")
+                            AccessBadgePill(if (isBn) "অ্যাডমিন নিয়ন্ত্রিত" else "Admin Managed")
+                            AccessBadgePill(if (isBn) "সার্ভার অডিট লগ" else "Audited")
                             AccessBadgePill(if (isBn) "নিখুঁত পয়সা" else "Exact Poysha")
                         }
                     }
@@ -204,64 +216,7 @@ fun WelcomeAccessScreen(
             }
         }
 
-        // Section 1: Family Access
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (isBn) "ফ্যামিলি অ্যাক্সেস" else "Family Access",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isBn) {
-                            "পরিবার তৈরি করুন, ওনার হিসেবে লগইন করুন অথবা আমন্ত্রণ কোডে যোগ দিন।"
-                        } else {
-                            "Create a family, sign in as Family Owner, or join with an invite code."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    WelcomeActionRow(
-                        icon = Icons.Default.GroupAdd,
-                        iconTint = EmeraldPrimary,
-                        title = if (isBn) "নতুন পরিবার তৈরি করুন" else "Create New Family",
-                        subtitle = if (isBn) "FAMILY_OWNER হিসেবে শুরু করুন" else "Start as FAMILY_OWNER",
-                        onClick = { onFamilyAction(FamilyEntryAction.CREATE_FAMILY) },
-                        testTag = "welcome_create_family"
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    WelcomeActionRow(
-                        icon = Icons.AutoMirrored.Filled.Login,
-                        iconTint = TransferBlue,
-                        title = if (isBn) "ফ্যামিলি ওনার লগইন" else "Family Owner Login",
-                        subtitle = if (isBn) "নিজের পরিবার, আমন্ত্রণ ও অনুমতি পরিচালনা করুন" else "Manage your family, invites & permissions",
-                        onClick = { onFamilyAction(FamilyEntryAction.OWNER_LOGIN) },
-                        testTag = "welcome_owner_login"
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    WelcomeActionRow(
-                        icon = Icons.Default.QrCode2,
-                        iconTint = LoanOrange,
-                        title = if (isBn) "বিদ্যমান পরিবারে যোগ দিন" else "Join Existing Family",
-                        subtitle = if (isBn) "কোড বা QR দিয়ে FAMILY_MEMBER হিসেবে যোগ দিন" else "Join as FAMILY_MEMBER via code or QR",
-                        onClick = { onFamilyAction(FamilyEntryAction.JOIN_FAMILY) },
-                        testTag = "welcome_join_family"
-                    )
-                }
-            }
-        }
-
-        // Section 2: Dedicated Admin Login (Separate & Server-Verified)
+        // Primary Login Card (User Login vs Admin Login)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -270,215 +225,337 @@ fun WelcomeAccessScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Text(
+                        text = if (isBn) "লগইন করুন" else "Sign In",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showAdminForm = !showAdminForm }
-                            .testTag("welcome_admin_toggle"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(DeepNavy),
-                                contentAlignment = Alignment.Center
+                        FilterChip(
+                            selected = loginTab == 0,
+                            onClick = { loginTab = 0 },
+                            leadingIcon = {
+                                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(if (isBn) "সদস্য / ওনার" else "User Login") },
+                            modifier = Modifier.weight(1f).testTag("login_tab_user")
+                        )
+                        FilterChip(
+                            selected = loginTab == 1,
+                            onClick = { loginTab = 1 },
+                            leadingIcon = {
+                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(if (isBn) "অ্যাডমিন" else "Admin Login") },
+                            modifier = Modifier.weight(1f).testTag("login_tab_admin")
+                        )
+                    }
+
+                    if (loginTab == 0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.AdminPanelSettings,
+                                    imageVector = Icons.Default.Lock,
                                     contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = if (isBn) "অ্যাডমিন লগইন" else "Admin Login",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (isBn) {
-                                        "শুধু SUPER_ADMIN • প্রতিটি প্রবেশ লগ হয়"
+                                        "নতুন পরিবার ও অ্যাকাউন্ট শুধুমাত্র অ্যাডমিন তৈরি করতে পারেন। অ্যাডমিনের দেওয়া তথ্য দিয়ে লগইন করুন।"
                                     } else {
-                                        "SUPER_ADMIN only • Server-verified & audited"
+                                        "New families and accounts are created by Admin only. Sign in with your assigned account."
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
 
-                    if (hasRestorableAdmin) {
-                        Button(
-                            onClick = {
-                                adminViewModel.refreshDashboard()
-                                onAdminAuthorized()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
-                            modifier = Modifier.fillMaxWidth().testTag("welcome_resume_admin")
-                        ) {
-                            Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isBn) "অ্যাডমিন কনসোল খুলুন" else "Resume Admin Console")
-                        }
-                    }
-
-                    AnimatedVisibility(visible = showAdminForm) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                        if (memberAuthState is AuthUiState.SignedIn) {
+                            Button(
+                                onClick = onMemberSignedIn,
+                                modifier = Modifier.fillMaxWidth().testTag("welcome_resume_member"),
+                                shape = RoundedCornerShape(14.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = DeepNavy,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isBn) {
-                                            "আলাদা এনক্রিপ্টেড সেশন ভল্ট। সাধারণ সদস্য/ওনার অ্যাকাউন্ট এখানে বাতিল হবে।"
-                                        } else {
-                                            "Separate encrypted vault. Non-admin accounts are rejected by the server."
-                                        },
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
+                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isBn) "ড্যাশবোর্ডে প্রবেশ করুন" else "Continue as ${(memberAuthState as AuthUiState.SignedIn).phoneMasked}"
+                                )
                             }
+                        } else {
                             OutlinedTextField(
-                                value = adminEmail,
-                                onValueChange = { adminEmail = it },
-                                label = { Text(if (isBn) "অ্যাডমিন ইমেইল" else "Admin Email") },
+                                value = memberEmail,
+                                onValueChange = { memberEmail = it },
+                                label = { Text(if (isBn) "ইমেইল" else "Email Address") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
+                                modifier = Modifier.fillMaxWidth().testTag("member_email_input")
                             )
                             OutlinedTextField(
-                                value = adminPassword,
-                                onValueChange = { adminPassword = it },
+                                value = memberPassword,
+                                onValueChange = { memberPassword = it },
                                 label = { Text(if (isBn) "পাসওয়ার্ড" else "Password") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                visualTransformation = if (memberPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
-                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    IconButton(onClick = { memberPasswordVisible = !memberPasswordVisible }) {
                                         Icon(
-                                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                            imageVector = if (memberPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (memberPasswordVisible) "Hide password" else "Show password"
                                         )
                                     }
                                 },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("admin_password_input")
+                                modifier = Modifier.fillMaxWidth().testTag("member_password_input")
                             )
-                            if (adminAuthState is AdminAuthState.Denied) {
+                            if (memberAuthState is AuthUiState.Error) {
                                 Text(
-                                    text = (adminAuthState as AdminAuthState.Denied).message,
+                                    text = (memberAuthState as AuthUiState.Error).message,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ExpenseRed
                                 )
-                            } else if (adminAuthState is AdminAuthState.NotConfigured) {
+                            } else if (memberAuthState is AuthUiState.NotConfigured) {
                                 Text(
-                                    text = if (isBn) "সুপাবেস কনফিগার করা নেই।" else "Supabase backend is not configured.",
+                                    text = if (isBn) "সুপাবেস কনফিগার করা নেই।" else "Cloud backend is not configured.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ExpenseRed
                                 )
                             }
                             Button(
                                 onClick = {
-                                    adminViewModel.signIn(adminEmail, adminPassword) {
-                                        adminPassword = ""
-                                        onAdminAuthorized()
+                                    familyViewModel.signInWithEmail(memberEmail, memberPassword) {
+                                        memberPassword = ""
+                                        toast?.show(if (isBn) "সফলভাবে লগইন হয়েছে" else "Signed in successfully")
+                                        onMemberSignedIn()
                                     }
                                 },
-                                enabled = !isLoading && adminEmail.isNotBlank() && adminPassword.length >= 6,
-                                colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
-                                modifier = Modifier.fillMaxWidth().testTag("admin_login_submit")
+                                enabled = memberEmail.isNotBlank() && memberPassword.length >= 6,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("welcome_member_login_submit"),
+                                shape = RoundedCornerShape(14.dp)
                             ) {
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = Color.White,
-                                        strokeWidth = 2.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
-                                Text(if (isBn) "অ্যাডমিন হিসেবে সাইন ইন" else "Verify & Sign In as Admin")
+                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(if (isBn) "লগইন করুন" else "Sign In")
                             }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                        // Invite Code Row (for Admin-created families)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onFamilyAction(FamilyEntryAction.JOIN_FAMILY) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                                .testTag("welcome_join_family"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(LoanOrange.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.QrCode2, contentDescription = null, tint = LoanOrange, modifier = Modifier.size(20.dp))
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = if (isBn) "আমন্ত্রণ কোড আছে?" else "Have an Invite Code?",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (isBn) "অ্যাডমিন তৈরি করা পরিবারে কোড দিয়ে যোগ দিন" else "Join an Admin-created family with code or QR",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        // Dedicated Admin Login (Separate Encrypted Vault + Server-Side Role Check)
+                        Surface(
+                            color = DeepNavy.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AdminPanelSettings,
+                                    contentDescription = null,
+                                    tint = DeepNavy,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isBn) {
+                                        "শুধুমাত্র SUPER_ADMIN। প্রতিটি প্রবেশ ও পরিবার তৈরি সার্ভার অডিট লগে সংরক্ষিত হয়।"
+                                    } else {
+                                        "SUPER_ADMIN only. Separate encrypted vault; every access and family creation is logged."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+
+                        if (hasRestorableAdmin) {
+                            Button(
+                                onClick = {
+                                    adminViewModel.refreshDashboard()
+                                    onAdminAuthorized()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
+                                modifier = Modifier.fillMaxWidth().testTag("welcome_resume_admin"),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (isBn) "অ্যাডমিন কনসোল খুলুন" else "Open Admin Console")
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = adminEmail,
+                            onValueChange = { adminEmail = it },
+                            label = { Text(if (isBn) "অ্যাডমিন ইমেইল" else "Admin Email") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
+                        )
+                        OutlinedTextField(
+                            value = adminPassword,
+                            onValueChange = { adminPassword = it },
+                            label = { Text(if (isBn) "পাসওয়ার্ড" else "Password") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = if (adminPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { adminPasswordVisible = !adminPasswordVisible }) {
+                                    Icon(
+                                        imageVector = if (adminPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (adminPasswordVisible) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_password_input")
+                        )
+                        if (adminAuthState is AdminAuthState.Denied) {
+                            Text(
+                                text = (adminAuthState as AdminAuthState.Denied).message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ExpenseRed
+                            )
+                        } else if (adminAuthState is AdminAuthState.NotConfigured) {
+                            Text(
+                                text = if (isBn) "সুপাবেস কনফিগার করা নেই।" else "Supabase backend is not configured.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ExpenseRed
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                adminViewModel.signIn(adminEmail, adminPassword) {
+                                    adminPassword = ""
+                                    toast?.show(if (isBn) "অ্যাডমিন যাচাই সম্পন্ন" else "Admin verified")
+                                    onAdminAuthorized()
+                                }
+                            },
+                            enabled = !adminLoading && adminEmail.isNotBlank() && adminPassword.length >= 6,
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("admin_login_submit"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            if (adminLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(if (isBn) "অ্যাডমিন হিসেবে সাইন ইন" else "Verify & Sign In as Admin")
                         }
                     }
                 }
             }
         }
 
-        // Offline Personal Finance Entry & Biometric Login
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (isBiometricEnabled) {
-                    Button(
-                        onClick = {
-                            val activity = context as? FragmentActivity
-                            val capability = BiometricAuthManager.checkCapability(context)
-                            if (activity != null && capability == BiometricCapability.AVAILABLE) {
-                                BiometricAuthManager.showBiometricPrompt(
-                                    activity = activity,
-                                    title = Strings.biometricPromptTitle(language),
-                                    subtitle = if (isBn) "My Finance-এ প্রবেশ করতে যাচাই করুন" else "Verify identity to enter My Finance",
-                                    negativeButtonText = Strings.cancel(language),
-                                    onSuccess = {
-                                        toast?.show(if (isBn) "বায়োমেট্রিক লগইন সফল" else "Biometric login successful")
-                                        onContinuePersonal()
-                                    },
-                                    onError = { _, err ->
-                                        toast?.show(err.toString(), isError = true)
-                                    }
-                                )
-                            } else {
-                                toast?.show(
-                                    if (isBn) "এই ডিভাইসে বায়োমেট্রিক প্রস্তুত নয়" else "Biometrics unavailable on this device",
-                                    isError = true
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("welcome_biometric_login"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                    ) {
-                        Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isBn) "বায়োমেট্রিক লগইন" else "Biometric Login")
-                    }
-                }
-                OutlinedButton(
-                    onClick = onContinuePersonal,
-                    modifier = Modifier.fillMaxWidth().testTag("welcome_continue_personal"),
-                    shape = RoundedCornerShape(16.dp)
+        // Biometric Login (only when enabled in Settings)
+        if (isBiometricEnabled) {
+            item {
+                Button(
+                    onClick = {
+                        val activity = context as? FragmentActivity
+                        val capability = BiometricAuthManager.checkCapability(context)
+                        if (activity != null && capability == BiometricCapability.AVAILABLE) {
+                            BiometricAuthManager.showBiometricPrompt(
+                                activity = activity,
+                                title = Strings.biometricPromptTitle(language),
+                                subtitle = if (isBn) "My Finance-এ প্রবেশ করতে যাচাই করুন" else "Verify identity to enter My Finance",
+                                negativeButtonText = Strings.cancel(language),
+                                onSuccess = {
+                                    toast?.show(if (isBn) "বায়োমেট্রিক লগইন সফল" else "Biometric login successful")
+                                    onContinuePersonal()
+                                },
+                                onError = { _, err ->
+                                    toast?.show(err.toString(), isError = true)
+                                }
+                            )
+                        } else {
+                            toast?.show(
+                                if (isBn) "এই ডিভাইসে বায়োমেট্রিক প্রস্তুত নয়" else "Biometrics unavailable on this device",
+                                isError = true
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("welcome_biometric_login"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isBn) "ব্যক্তিগত অফলাইন ড্যাশবোর্ডে যান" else "Continue to Personal Dashboard")
+                    Text(if (isBn) "বায়োমেট্রিক লগইন" else "Biometric Login")
                 }
             }
         }
@@ -488,12 +565,12 @@ fun WelcomeAccessScreen(
             item {
                 val activeTheme = LocalDynamicTheme.current
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isBn) "থিম প্রিভিউ:" else "Theme:",
+                        text = if (isBn) "থিম:" else "Theme:",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -504,18 +581,41 @@ fun WelcomeAccessScreen(
                             modifier = Modifier
                                 .padding(horizontal = 4.dp)
                                 .minimumInteractiveComponentSize()
-                                .size(if (selected) 26.dp else 20.dp)
+                                .size(if (selected) 24.dp else 18.dp)
                                 .clip(CircleShape)
                                 .background(accent.brightLight)
                                 .clickable {
                                     themeManager.setQuickWelcomeAccent(accent)
                                     toast?.show(
-                                        if (isBn) "থিম প্রিভিউ: ${accent.labelEn}" else "Accent: ${accent.labelEn}"
+                                        if (isBn) "থিম: ${accent.labelEn}" else "Accent: ${accent.labelEn}"
                                     )
                                 }
                                 .testTag("welcome_theme_swatch_${accent.id}")
                         )
                     }
+                }
+            }
+        }
+
+        // Quiet Offline Personal Mode link (local-only, no family creation or admin access)
+        item {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                TextButton(
+                    onClick = onContinuePersonal,
+                    modifier = Modifier.testTag("welcome_continue_personal")
+                ) {
+                    Text(
+                        text = if (isBn) {
+                            "অফলাইন ব্যক্তিগত মোডে চালিয়ে যান (শুধুমাত্র লোকাল)"
+                        } else {
+                            "Continue Offline (Local Personal Data Only)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -535,51 +635,6 @@ private fun AccessBadgePill(text: String) {
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White
-        )
-    }
-}
-
-@Composable
-private fun WelcomeActionRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconTint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
         )
     }
 }

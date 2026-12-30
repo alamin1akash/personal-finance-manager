@@ -190,7 +190,7 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     // --- Email Auth ---
-    fun signInWithEmail(email: String, password: String) {
+    fun signInWithEmail(email: String, password: String, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             authManager.signInWithEmail(email, password).fold(
                 onSuccess = {
@@ -198,6 +198,7 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
                     if (sessionStore.getLastSyncEnabled()) {
                         CloudSyncScheduler.schedulePeriodicSync(getApplication())
                     }
+                    onSuccess()
                 },
                 onFailure = { _statusMessage.value = it.message ?: "Sign in failed." }
             )

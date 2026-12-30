@@ -184,6 +184,7 @@ interface AdminGateway {
     suspend fun logout(accessToken: String): Result<Unit>
     suspend fun fetchMyAccessRole(accessToken: String): Result<VerifiedRoleInfo>
     suspend fun listFamilies(accessToken: String): Result<List<AdminFamilySummary>>
+    suspend fun createFamily(accessToken: String, name: String, currency: String = "BDT"): Result<AdminFamilySummary>
     suspend fun getFamilyOverview(accessToken: String, familyId: String): Result<AdminFamilyOverview>
     suspend fun setMemberRole(accessToken: String, familyId: String, targetUserId: String, newRole: String): Result<Unit>
     suspend fun removeFamilyMember(accessToken: String, familyId: String, targetUserId: String): Result<Unit>
@@ -240,6 +241,33 @@ class SupabaseAdminGateway(
                     )
                 }
             }
+        }
+
+    override suspend fun createFamily(
+        accessToken: String,
+        name: String,
+        currency: String
+    ): Result<AdminFamilySummary> =
+        client.callRpcJson(
+            "admin_create_family",
+            accessToken,
+            JSONObject()
+                .put("p_name", name.trim())
+                .put("p_currency", currency.trim().uppercase().ifBlank { "BDT" })
+        ).mapCatching { raw ->
+            val o = JSONObject(raw)
+            AdminFamilySummary(
+                id = o.optString("id"),
+                name = o.optString("name"),
+                currency = o.optString("currency", "BDT"),
+                isArchived = o.optBoolean("isArchived", false),
+                ownerUserId = o.optString("ownerUserId"),
+                ownerName = o.optString("ownerName", "Admin"),
+                activeMemberCount = o.optLong("activeMemberCount", 1L),
+                sharedWalletCount = o.optLong("sharedWalletCount", 0L),
+                sharedBalancePoysha = o.optLong("sharedBalancePoysha", 0L),
+                createdAt = o.optString("createdAt")
+            )
         }
 
     override suspend fun getFamilyOverview(accessToken: String, familyId: String): Result<AdminFamilyOverview> =
