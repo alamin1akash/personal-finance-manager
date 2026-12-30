@@ -7,8 +7,8 @@ enum class AppLanguage {
 
 object Strings {
     fun appName(lang: AppLanguage) = when (lang) {
-        AppLanguage.BN -> "ফাইন্যান্স ম্যানেজার"
-        AppLanguage.EN -> "Finance Manager"
+        AppLanguage.BN -> "মাই ফাইন্যান্স"
+        AppLanguage.EN -> "My Finance"
     }
 
     fun dashboard(lang: AppLanguage) = when (lang) {
@@ -622,8 +622,8 @@ object Strings {
     }
 
     fun invoiceFooterNotice(lang: AppLanguage) = when (lang) {
-        AppLanguage.BN -> "ফাইন্যান্স ম্যানেজার দ্বারা প্রস্তুতকৃত স্বয়ংক্রিয় লেনদেন বিবরণী ও রসিদ।"
-        AppLanguage.EN -> "Auto-generated transaction invoice & receipt by Finance Manager."
+        AppLanguage.BN -> "মাই ফাইন্যান্স দ্বারা প্রস্তুতকৃত স্বয়ংক্রিয় লেনদেন বিবরণী ও রসিদ।"
+        AppLanguage.EN -> "Auto-generated transaction invoice & receipt by My Finance."
     }
 
     fun close(lang: AppLanguage) = when (lang) {
@@ -722,8 +722,8 @@ object Strings {
     }
 
     fun biometricPromptTitle(lang: AppLanguage) = when (lang) {
-        AppLanguage.BN -> "ফাইন্যান্স ম্যানেজার আনলক করুন"
-        AppLanguage.EN -> "Unlock Finance Manager"
+        AppLanguage.BN -> "মাই ফাইন্যান্স আনলক করুন"
+        AppLanguage.EN -> "Unlock My Finance"
     }
 
     fun biometricPromptSubtitle(lang: AppLanguage) = when (lang) {
@@ -1202,7 +1202,7 @@ object Strings {
 
     fun aboutApp(lang: AppLanguage) = when (lang) {
         AppLanguage.BN -> "অ্যাপ সম্পর্কে"
-        AppLanguage.EN -> "About Finance Manager"
+        AppLanguage.EN -> "About My Finance"
     }
 }
 

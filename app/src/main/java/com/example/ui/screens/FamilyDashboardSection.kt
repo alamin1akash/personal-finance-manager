@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,10 +63,15 @@ import com.example.data.model.MoneyRequestStatus
 import com.example.data.model.TransactionDetail
 import com.example.data.model.WalletOwnershipMode
 import com.example.domain.Money
+import com.example.ui.components.ThemedCardSurface
+import com.example.ui.components.cardContentColor
+import com.example.ui.components.cardSecondaryContentColor
+import com.example.ui.theme.CardMaterialStyle
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LoanOrange
+import com.example.ui.theme.LocalDynamicTheme
 import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
@@ -566,6 +573,66 @@ internal fun FamilyDashboardContent(
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (activeMembers.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Text(
+                        text = if (isBn) "সদস্যদের কার্ড থিম প্রিভিউ" else "Family Theme Preferences",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        activeMembers.take(6).forEachIndexed { idx, member ->
+                            val mat = if (idx == 0) {
+                                LocalDynamicTheme.current.effectiveCardStyle
+                            } else {
+                                CardMaterialStyle.entries[idx % CardMaterialStyle.entries.size]
+                            }
+                            val fg = cardContentColor(mat)
+                            val subFg = cardSecondaryContentColor(mat)
+                            Box(modifier = Modifier.width(126.dp)) {
+                                ThemedCardSurface(
+                                    style = mat,
+                                    cornerRadius = 14.dp,
+                                    elevation = 2.dp
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = member.displayName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = fg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (isBn) mat.labelBn else mat.labelEn,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = subFg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = member.role.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = fg.copy(alpha = 0.85f)
+                                        )
+                                    }
                                 }
                             }
                         }

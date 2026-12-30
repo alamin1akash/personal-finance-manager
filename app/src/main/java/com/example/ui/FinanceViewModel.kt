@@ -58,16 +58,26 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Language state
-    private val _language = MutableStateFlow(AppLanguage.EN)
+    // Language state (persisted per user across restarts and logout/login)
+    private var activeUserId: String = "local_default"
+    private val _language = MutableStateFlow(
+        com.example.util.ThemePreferenceManager.getLanguage(application, activeUserId)
+    )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
+    fun switchUserPreferences(userId: String) {
+        activeUserId = userId.ifBlank { "local_default" }
+        _language.value = com.example.util.ThemePreferenceManager.getLanguage(getApplication(), activeUserId)
+    }
+
     fun toggleLanguage() {
-        _language.value = if (_language.value == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+        val next = if (_language.value == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+        setLanguage(next)
     }
 
     fun setLanguage(lang: AppLanguage) {
         _language.value = lang
+        com.example.util.ThemePreferenceManager.setLanguage(getApplication(), lang, activeUserId)
     }
 
     // Theme mode preference (Light / Dark / System)

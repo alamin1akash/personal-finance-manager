@@ -1,6 +1,6 @@
 {
-  "name": "Finance Manager",
-  "description": "Offline-first Finance Manager with BDT currency, English & Bengali support, Cash/Bank/bKash/Nagad wallets, real-time notification auto-sync, biometric lock, invoices, loans, budgets, goals, and PDF/JPG/CSV reports.",
+  "name": "My Finance",
+  "description": "Offline-first personal & family finance app with Dynamic Theme Studio, My Card Designer, per-user profile, biometric security, Admin Control Center, dynamic app icon manager, English & Bengali support, wallets, loans, budgets, goals, and reports.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

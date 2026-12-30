@@ -423,14 +423,28 @@ class DynamicThemeStore(context: Context) {
         prefs.edit().putString(KEY_ADMIN_SETTINGS, settings.toJson().toString()).apply()
     }
 
-    fun loadUserPrefs(): UserThemePrefs =
-        UserThemePrefs.fromJson(prefs.getString(KEY_USER_PREFS, null))
+    fun loadUserPrefs(userId: String = DEFAULT_USER_ID): UserThemePrefs {
+        val key = userPrefsKey(userId)
+        val raw = prefs.getString(key, null)
+            ?: if (userId == DEFAULT_USER_ID) prefs.getString(KEY_USER_PREFS, null) else null
+        return UserThemePrefs.fromJson(raw)
+    }
 
-    fun saveUserPrefs(userPrefs: UserThemePrefs) {
-        prefs.edit().putString(KEY_USER_PREFS, userPrefs.toJson().toString()).apply()
+    fun saveUserPrefs(userPrefs: UserThemePrefs, userId: String = DEFAULT_USER_ID) {
+        val editor = prefs.edit().putString(userPrefsKey(userId), userPrefs.toJson().toString())
+        if (userId == DEFAULT_USER_ID) {
+            editor.putString(KEY_USER_PREFS, userPrefs.toJson().toString())
+        }
+        editor.apply()
+    }
+
+    private fun userPrefsKey(userId: String): String {
+        val safe = userId.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { DEFAULT_USER_ID }
+        return "${KEY_USER_PREFS}_$safe"
     }
 
     companion object {
+        const val DEFAULT_USER_ID = "local_default"
         private const val PREFS_NAME = "finance_manager_theme_studio"
         private const val KEY_ADMIN_SETTINGS = "global_theme_settings_json"
         private const val KEY_USER_PREFS = "user_theme_preferences_json"
@@ -439,13 +453,18 @@ class DynamicThemeStore(context: Context) {
 
 /**
  * Reactive controller powering live Theme Studio previews, personal overrides,
- * per-account card branding, and Admin Theme Control Center actions.
+ * per-account card branding, per-user isolation, and Admin Theme Control Center actions.
  */
-class ThemeStudioManager(private val store: DynamicThemeStore) {
+class ThemeStudioManager(
+    private val store: DynamicThemeStore,
+    initialUserId: String = DynamicThemeStore.DEFAULT_USER_ID
+) {
+    private var activeUserId: String = initialUserId
+
     private val _adminSettings = MutableStateFlow(store.loadAdminSettings())
     val adminSettings: StateFlow<AdminThemeSettings> = _adminSettings.asStateFlow()
 
-    private val _userPrefs = MutableStateFlow(store.loadUserPrefs())
+    private val _userPrefs = MutableStateFlow(store.loadUserPrefs(activeUserId))
     val userPrefs: StateFlow<UserThemePrefs> = _userPrefs.asStateFlow()
 
     private val _previewOverride = MutableStateFlow<ThemeConfig?>(null)
@@ -455,6 +474,13 @@ class ThemeStudioManager(private val store: DynamicThemeStore) {
         DynamicThemeResolver.resolveTheme(_adminSettings.value, _userPrefs.value)
     )
     val resolvedTheme: StateFlow<ResolvedTheme> = _resolvedTheme.asStateFlow()
+
+    fun switchUser(userId: String) {
+        activeUserId = userId.ifBlank { DynamicThemeStore.DEFAULT_USER_ID }
+        _previewOverride.value = null
+        _userPrefs.value = store.loadUserPrefs(activeUserId)
+        recompute()
+    }
 
     private fun recompute() {
         _resolvedTheme.value = DynamicThemeResolver.resolveTheme(
@@ -490,7 +516,7 @@ class ThemeStudioManager(private val store: DynamicThemeStore) {
             personalTheme = config.copy(cardStyle = safeCard),
             updatedAt = System.currentTimeMillis()
         )
-        store.saveUserPrefs(nextPrefs)
+        store.saveUserPrefs(nextPrefs, activeUserId)
         _userPrefs.value = nextPrefs
         _previewOverride.value = null
         recompute()
@@ -502,7 +528,7 @@ class ThemeStudioManager(private val store: DynamicThemeStore) {
             personalTheme = null,
             updatedAt = System.currentTimeMillis()
         )
-        store.saveUserPrefs(nextPrefs)
+        store.saveUserPrefs(nextPrefs, activeUserId)
         _userPrefs.value = nextPrefs
         _previewOverride.value = null
         recompute()
@@ -519,7 +545,7 @@ class ThemeStudioManager(private val store: DynamicThemeStore) {
             personalTheme = base.copy(appMode = appMode),
             updatedAt = System.currentTimeMillis()
         )
-        store.saveUserPrefs(nextPrefs)
+        store.saveUserPrefs(nextPrefs, activeUserId)
         _userPrefs.value = nextPrefs
         recompute()
     }
@@ -535,7 +561,7 @@ class ThemeStudioManager(private val store: DynamicThemeStore) {
             accountCardStyles = currentMap,
             updatedAt = System.currentTimeMillis()
         )
-        store.saveUserPrefs(nextPrefs)
+        store.saveUserPrefs(nextPrefs, activeUserId)
         _userPrefs.value = nextPrefs
         recompute()
     }
@@ -581,7 +607,7 @@ class ThemeStudioManager(private val store: DynamicThemeStore) {
         store.saveAdminSettings(freshAdmin)
         _adminSettings.value = freshAdmin
         val freshUser = UserThemePrefs()
-        store.saveUserPrefs(freshUser)
+        store.saveUserPrefs(freshUser, activeUserId)
         _userPrefs.value = freshUser
         _previewOverride.value = null
         recompute()

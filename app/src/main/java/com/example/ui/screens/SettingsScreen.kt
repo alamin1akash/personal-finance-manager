@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
@@ -34,21 +35,27 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsBrightness
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,10 +65,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.ui.components.BrandLogoView
+import com.example.ui.components.LocalSuccessToast
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.EmeraldPrimaryBright
+import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LoanOrange
 import com.example.ui.theme.TransferBlue
@@ -69,6 +80,7 @@ import com.example.util.AppLanguage
 import com.example.util.AppThemeMode
 import com.example.util.CurrencyFormatter
 import com.example.util.Strings
+import com.example.util.UserProfile
 
 @Composable
 fun SettingsScreen(
@@ -92,9 +104,14 @@ fun SettingsScreen(
     onOpenWelcome: () -> Unit = {},
     onOpenThemeStudio: () -> Unit = {},
     onOpenCardDesigner: () -> Unit = {},
+    profile: UserProfile? = null,
+    onOpenProfile: () -> Unit = {},
+    onLogoutConfirmed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
+    val toast = LocalSuccessToast.current
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -122,20 +139,10 @@ fun SettingsScreen(
                         .padding(18.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
+                        BrandLogoView(
+                            size = 48.dp,
+                            cornerRadius = 14.dp
+                        )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text(
@@ -155,6 +162,68 @@ fun SettingsScreen(
             }
         }
 
+        // Per-User Profile Shortcut Card
+        if (profile != null) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenProfile)
+                        .testTag("settings_open_profile"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            UserAvatarCircle(
+                                profile = profile,
+                                sizeDp = 46
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = profile.fullName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isBn) profile.role.labelBn else profile.role.labelEn,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = profile.email.ifBlank { profile.phone.ifBlank { "@${profile.username}" } },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = if (isBn) "প্রোফাইল খুলুন" else "Open Profile",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         // Appearance (Light / Dark / System)
         item {
             SettingsSectionCard(title = Strings.appearance(language), icon = Icons.Default.Palette) {
@@ -166,7 +235,10 @@ fun SettingsScreen(
                         label = Strings.themeSystem(language),
                         icon = Icons.Default.SettingsBrightness,
                         selected = themeMode == AppThemeMode.SYSTEM,
-                        onClick = { onSelectTheme(AppThemeMode.SYSTEM) },
+                        onClick = {
+                            onSelectTheme(AppThemeMode.SYSTEM)
+                            toast?.show(if (isBn) "সিস্টেম থিম সক্রিয়" else "System theme applied")
+                        },
                         testTag = "theme_system_button",
                         modifier = Modifier.weight(1f)
                     )
@@ -174,7 +246,10 @@ fun SettingsScreen(
                         label = Strings.themeLight(language),
                         icon = Icons.Default.LightMode,
                         selected = themeMode == AppThemeMode.LIGHT,
-                        onClick = { onSelectTheme(AppThemeMode.LIGHT) },
+                        onClick = {
+                            onSelectTheme(AppThemeMode.LIGHT)
+                            toast?.show(if (isBn) "লাইট থিম সক্রিয়" else "Light theme applied")
+                        },
                         testTag = "theme_light_button",
                         modifier = Modifier.weight(1f)
                     )
@@ -182,7 +257,10 @@ fun SettingsScreen(
                         label = Strings.themeDark(language),
                         icon = Icons.Default.DarkMode,
                         selected = themeMode == AppThemeMode.DARK,
-                        onClick = { onSelectTheme(AppThemeMode.DARK) },
+                        onClick = {
+                            onSelectTheme(AppThemeMode.DARK)
+                            toast?.show(if (isBn) "ডার্ক থিম সক্রিয়" else "Dark theme applied")
+                        },
                         testTag = "theme_dark_button",
                         modifier = Modifier.weight(1f)
                     )
@@ -240,13 +318,19 @@ fun SettingsScreen(
                         LanguagePill(
                             text = "English",
                             selected = language == AppLanguage.EN,
-                            onClick = { onSelectLanguage(AppLanguage.EN) },
+                            onClick = {
+                                onSelectLanguage(AppLanguage.EN)
+                                toast?.show("Language set to English")
+                            },
                             testTag = "settings_lang_en"
                         )
                         LanguagePill(
                             text = "বাংলা",
                             selected = language == AppLanguage.BN,
-                            onClick = { onSelectLanguage(AppLanguage.BN) },
+                            onClick = {
+                                onSelectLanguage(AppLanguage.BN)
+                                toast?.show("ভাষা বাংলায় সেভ হয়েছে")
+                            },
                             testTag = "settings_lang_bn"
                         )
                     }
@@ -291,7 +375,16 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = hideBalances,
-                        onCheckedChange = { onToggleHideBalances() },
+                        onCheckedChange = {
+                            onToggleHideBalances()
+                            toast?.show(
+                                if (!hideBalances) {
+                                    if (isBn) "ব্যালেন্স গোপন করা হয়েছে" else "Balances hidden"
+                                } else {
+                                    if (isBn) "ব্যালেন্স দৃশ্যমান" else "Balances visible"
+                                }
+                            )
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                             checkedTrackColor = MaterialTheme.colorScheme.primary
@@ -455,6 +548,36 @@ fun SettingsScreen(
                 }
             }
         }
+        // Logout Action
+        item {
+            Button(
+                onClick = { showLogoutDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("settings_logout_button")
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isBn) "লগআউট করুন" else "Log Out",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    if (showLogoutDialog) {
+        LogoutConfirmDialog(
+            isBn = isBn,
+            onConfirm = {
+                showLogoutDialog = false
+                onLogoutConfirmed()
+            },
+            onDismiss = { showLogoutDialog = false }
+        )
     }
 }
 

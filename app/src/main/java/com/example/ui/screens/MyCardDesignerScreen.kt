@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Account
+import com.example.ui.components.LocalSuccessToast
 import com.example.ui.components.ThemedCardSurface
 import com.example.ui.components.cardContentColor
 import com.example.ui.components.cardSecondaryContentColor
@@ -60,6 +61,7 @@ fun MyCardDesignerScreen(
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
+    val toast = LocalSuccessToast.current
     val adminSettings by themeManager.adminSettings.collectAsStateWithLifecycle()
     val userPrefs by themeManager.userPrefs.collectAsStateWithLifecycle()
     val isLocked = adminSettings.lockGlobal || adminSettings.mode == AdminThemeMode.FORCE_GLOBAL
@@ -192,7 +194,12 @@ fun MyCardDesignerScreen(
                     ) {
                         FilterChip(
                             selected = assigned == null,
-                            onClick = { if (!isLocked) themeManager.setAccountCardStyle(account.id, null) },
+                            onClick = {
+                                if (!isLocked) {
+                                    themeManager.setAccountCardStyle(account.id, null)
+                                    toast?.show(if (isBn) "গ্লোবাল স্টাইল সেট হয়েছে" else "Card reset to global style")
+                                }
+                            },
                             label = { Text(if (isBn) "গ্লোবাল ব্যবহার" else "Use Global") },
                             modifier = Modifier.testTag("card_designer_${account.id}_global")
                         )
@@ -201,7 +208,12 @@ fun MyCardDesignerScreen(
                             FilterChip(
                                 selected = assigned == candidate,
                                 enabled = !isLocked && allowed,
-                                onClick = { themeManager.setAccountCardStyle(account.id, candidate) },
+                                onClick = {
+                                    themeManager.setAccountCardStyle(account.id, candidate)
+                                    toast?.show(
+                                        if (isBn) "সফলভাবে সেভ হয়েছে" else "${candidate.labelEn} applied"
+                                    )
+                                },
                                 label = { Text(if (isBn) candidate.labelBn else candidate.labelEn) },
                                 leadingIcon = if (!allowed) {
                                     { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }

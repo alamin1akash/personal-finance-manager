@@ -45,4 +45,25 @@ object ThemePreferenceManager {
             .putBoolean(KEY_HIDE_BALANCE, hidden)
             .apply()
     }
+
+    fun getLanguage(context: Context, userId: String = "local_default"): AppLanguage {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString("${KEY_LANGUAGE}_$userId", null)
+            ?: prefs.getString(KEY_LANGUAGE, AppLanguage.EN.name)
+        return try {
+            AppLanguage.valueOf(raw ?: AppLanguage.EN.name)
+        } catch (_: Exception) {
+            AppLanguage.EN
+        }
+    }
+
+    fun setLanguage(context: Context, language: AppLanguage, userId: String = "local_default") {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("${KEY_LANGUAGE}_$userId", language.name)
+            .putString(KEY_LANGUAGE, language.name)
+            .apply()
+    }
+
+    private const val KEY_LANGUAGE = "app_language"
 }

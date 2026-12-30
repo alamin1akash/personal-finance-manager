@@ -79,11 +79,19 @@ import com.example.ui.dialogs.SetBudgetDialog
 import com.example.ui.dialogs.TransferDialog
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.cloud.AdminAuthState
+import com.example.cloud.AuthUiState
+import com.example.ui.components.BrandLogoView
+import com.example.ui.components.LocalSuccessToast
+import com.example.ui.components.SuccessToastController
+import com.example.ui.components.SuccessToastHost
 import com.example.ui.dialogs.AutoSyncDialog
 import com.example.ui.dialogs.BackupRestoreDialog
 import com.example.ui.dialogs.SecurityDialog
@@ -92,14 +100,22 @@ import com.example.ui.screens.BiometricLockScreen
 import com.example.ui.screens.BudgetsGoalsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.LoansScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TransactionsScreen
+import com.example.ui.screens.UserAvatarCircle
+import com.example.ui.theme.AppIconBrandingManager
+import com.example.ui.theme.AppIconBrandingStore
 import com.example.ui.theme.FinanceManagerTheme
 import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.LocalAppIconBranding
 import com.example.util.AppLanguage
 import com.example.util.AutoSyncManager
 import com.example.util.BiometricAuthManager
+import com.example.util.UserProfileManager
+import com.example.util.UserProfileStore
+import com.example.util.UserRoleBadge
 import com.example.ui.AdminViewModel
 import com.example.ui.FamilySyncViewModel
 import com.example.ui.screens.AdminConsoleScreen
@@ -120,6 +136,7 @@ enum class AppScreen {
     TRANSACTIONS,
     BUDGETS_AND_REPORTS,
     SETTINGS,
+    PROFILE,
     LOANS,
     FAMILY,
     THEME_STUDIO,
@@ -138,7 +155,12 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val themeManager = remember { ThemeStudioManager(DynamicThemeStore(applicationContext)) }
+            val profileManager = remember { UserProfileManager(UserProfileStore(applicationContext)) }
+            val brandingManager = remember { AppIconBrandingManager(AppIconBrandingStore(applicationContext)) }
+            val toastController = remember { SuccessToastController() }
+
             val resolvedTheme by themeManager.resolvedTheme.collectAsStateWithLifecycle()
+            val brandingConfig by brandingManager.config.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             val language by viewModel.language.collectAsStateWithLifecycle()
             FinanceManagerTheme(
@@ -150,12 +172,25 @@ class MainActivity : FragmentActivity() {
                 isBengali = language == AppLanguage.BN,
                 resolvedTheme = resolvedTheme
             ) {
-                MainApp(
-                    viewModel = viewModel,
-                    familyViewModel = familyViewModel,
-                    adminViewModel = adminViewModel,
-                    themeManager = themeManager
-                )
+                CompositionLocalProvider(
+                    LocalSuccessToast provides toastController,
+                    LocalAppIconBranding provides brandingConfig
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MainApp(
+                            viewModel = viewModel,
+                            familyViewModel = familyViewModel,
+                            adminViewModel = adminViewModel,
+                            themeManager = themeManager,
+                            profileManager = profileManager,
+                            brandingManager = brandingManager
+                        )
+                        SuccessToastHost(
+                            controller = toastController,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
             }
         }
     }
@@ -167,7 +202,9 @@ fun MainApp(
     viewModel: FinanceViewModel,
     familyViewModel: FamilySyncViewModel,
     adminViewModel: AdminViewModel,
-    themeManager: ThemeStudioManager
+    themeManager: ThemeStudioManager,
+    profileManager: UserProfileManager,
+    brandingManager: AppIconBrandingManager
 ) {
     var currentScreen by remember { mutableStateOf(AppScreen.WELCOME) }
     var reportsInitialSubTab by remember { mutableStateOf(0) }
@@ -237,8 +274,35 @@ fun MainApp(
     val pendingTransactions by viewModel.pendingTransactions.collectAsStateWithLifecycle()
     val allPendingTransactions by viewModel.allPendingTransactions.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
+    val authState by familyViewModel.authState.collectAsStateWithLifecycle()
+    val adminAuthState by adminViewModel.authState.collectAsStateWithLifecycle()
+    val familyGroups by familyViewModel.familyGroups.collectAsStateWithLifecycle()
+    val activeProfile by profileManager.profile.collectAsStateWithLifecycle()
+    val toast = LocalSuccessToast.current
+
+    // Keep per-user Theme, Profile, and Language strictly isolated when cloud user signs in
+    LaunchedEffect(authState) {
+        if (authState is AuthUiState.SignedIn) {
+            val signedIn = authState as AuthUiState.SignedIn
+            val role = if (familyGroups.isNotEmpty()) UserRoleBadge.FAMILY else UserRoleBadge.MEMBER
+            profileManager.switchUser(
+                userId = signedIn.userId,
+                role = role,
+                phoneHint = signedIn.phoneMasked
+            )
+            themeManager.switchUser(signedIn.userId)
+            viewModel.switchUserPreferences(signedIn.userId)
+        }
+    }
 
     val isBn = language == AppLanguage.BN
+
+    fun handleLogout() {
+        familyViewModel.signOut()
+        // Theme, language, profile, and biometric preferences stay safely preserved per user
+        currentScreen = AppScreen.WELCOME
+        toast?.show(if (isBn) "সফলভাবে লগআউট হয়েছে" else "Logged out safely")
+    }
 
     val isPortalScreen = currentScreen == AppScreen.WELCOME || currentScreen == AppScreen.ADMIN_CONSOLE
 
@@ -254,7 +318,7 @@ fun MainApp(
                 currentScreen = when (currentScreen) {
                     AppScreen.ADMIN_CONSOLE -> AppScreen.WELCOME
                     AppScreen.MY_CARD_DESIGNER -> AppScreen.THEME_STUDIO
-                    AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS -> AppScreen.SETTINGS
+                    AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS, AppScreen.PROFILE -> AppScreen.SETTINGS
                     else -> AppScreen.DASHBOARD
                 }
             }
@@ -265,36 +329,26 @@ fun MainApp(
             if (!isPortalScreen) {
             TopAppBar(
                 title = {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = when (currentScreen) {
-                                    AppScreen.LOANS -> Strings.loansAndDebts(language)
-                                    AppScreen.FAMILY -> if (isBn) "ফ্যামিলি হাব" else "Family Hub"
-                                    AppScreen.BUDGETS_AND_REPORTS -> Strings.reports(language)
-                                    AppScreen.THEME_STUDIO -> if (isBn) "থিম স্টুডিও" else "Theme Studio"
-                                    AppScreen.MY_CARD_DESIGNER -> if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer"
-                                    else -> Strings.appName(language)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "BDT ৳",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BrandLogoView(
+                            size = 28.dp,
+                            cornerRadius = 8.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = when (currentScreen) {
+                                AppScreen.LOANS -> Strings.loansAndDebts(language)
+                                AppScreen.FAMILY -> if (isBn) "ফ্যামিলি হাব" else "Family Hub"
+                                AppScreen.BUDGETS_AND_REPORTS -> Strings.reports(language)
+                                AppScreen.THEME_STUDIO -> if (isBn) "থিম স্টুডিও" else "Theme Studio"
+                                AppScreen.MY_CARD_DESIGNER -> if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer"
+                                AppScreen.PROFILE -> if (isBn) "প্রোফাইল" else "Profile"
+                                else -> Strings.appName(language)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 },
                 actions = {
@@ -344,29 +398,44 @@ fun MainApp(
                     // Language Switcher button (48dp min touch target)
                     Box(
                         modifier = Modifier
-                            .padding(end = 10.dp)
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(20.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { viewModel.toggleLanguage() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .clickable {
+                                viewModel.toggleLanguage()
+                                toast?.show(if (isBn) "Language: English" else "ভাষা: বাংলা")
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
                             .testTag("language_toggle_button")
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Language,
                                 contentDescription = "Language Switch",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(15.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = if (isBn) "EN" else "বাং",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+
+                    // Per-User Profile Avatar Button
+                    IconButton(
+                        onClick = { currentScreen = AppScreen.PROFILE },
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .testTag("header_profile_button")
+                    ) {
+                        UserAvatarCircle(
+                            profile = activeProfile,
+                            sizeDp = 30
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -410,7 +479,10 @@ fun MainApp(
                     modifier = Modifier.testTag("nav_family")
                 )
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.LOANS || currentScreen == AppScreen.BUDGETS_AND_REPORTS,
+                    selected = currentScreen == AppScreen.SETTINGS ||
+                        currentScreen == AppScreen.LOANS ||
+                        currentScreen == AppScreen.BUDGETS_AND_REPORTS ||
+                        currentScreen == AppScreen.PROFILE,
                     onClick = { currentScreen = AppScreen.SETTINGS },
                     icon = { Icon(Icons.Default.Settings, contentDescription = Strings.navSettings(language)) },
                     label = { Text(Strings.navSettings(language), fontSize = 11.sp, maxLines = 1) },
@@ -447,7 +519,20 @@ fun MainApp(
                             currentScreen = AppScreen.FAMILY
                         },
                         onContinuePersonal = { currentScreen = AppScreen.DASHBOARD },
-                        onAdminAuthorized = { currentScreen = AppScreen.ADMIN_CONSOLE },
+                        onAdminAuthorized = {
+                            val authorized = adminAuthState as? AdminAuthState.Authorized
+                            if (authorized != null) {
+                                profileManager.switchUser(
+                                    userId = authorized.userId,
+                                    role = UserRoleBadge.ADMIN,
+                                    emailHint = authorized.emailMasked,
+                                    displayNameHint = "Admin"
+                                )
+                                themeManager.switchUser(authorized.userId)
+                                viewModel.switchUserPreferences(authorized.userId)
+                            }
+                            currentScreen = AppScreen.ADMIN_CONSOLE
+                        },
                         themeManager = themeManager
                     )
 
@@ -455,7 +540,8 @@ fun MainApp(
                         adminViewModel = adminViewModel,
                         language = language,
                         onExitToWelcome = { currentScreen = AppScreen.WELCOME },
-                        themeManager = themeManager
+                        themeManager = themeManager,
+                        brandingManager = brandingManager
                     )
 
                     AppScreen.DASHBOARD -> DashboardScreen(
@@ -484,7 +570,11 @@ fun MainApp(
                         pendingAutoSyncCount = pendingCount,
                         onAutoSyncClick = { showAutoSyncDialog = true },
                         hideBalances = hideBalances,
-                        onToggleHideBalances = { viewModel.toggleHideBalances() }
+                        onToggleHideBalances = { viewModel.toggleHideBalances() },
+                        onOpenFamily = {
+                            familyInitialTab = 0
+                            currentScreen = AppScreen.FAMILY
+                        }
                     )
 
                     AppScreen.TRANSACTIONS -> TransactionsScreen(
@@ -574,7 +664,22 @@ fun MainApp(
                         onOpenBackupRestore = { showBackupRestoreDialog = true },
                         onOpenWelcome = { currentScreen = AppScreen.WELCOME },
                         onOpenThemeStudio = { currentScreen = AppScreen.THEME_STUDIO },
-                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER }
+                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER },
+                        profile = activeProfile,
+                        onOpenProfile = { currentScreen = AppScreen.PROFILE },
+                        onLogoutConfirmed = { handleLogout() }
+                    )
+
+                    AppScreen.PROFILE -> ProfileScreen(
+                        profileManager = profileManager,
+                        accounts = accounts,
+                        familyGroupName = familyGroups.firstOrNull()?.name,
+                        language = language,
+                        onToggleLanguage = { viewModel.toggleLanguage() },
+                        onOpenThemeStudio = { currentScreen = AppScreen.THEME_STUDIO },
+                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER },
+                        onOpenSecurity = { showSecurityDialog = true },
+                        onLogoutConfirmed = { handleLogout() }
                     )
 
                     AppScreen.THEME_STUDIO -> ThemeStudioScreen(
@@ -695,6 +800,7 @@ fun MainApp(
                     last4Digits = last4,
                     senderKeywords = keywords
                 )
+                toast?.showSaved(isBn)
             }
         )
     }
@@ -872,6 +978,13 @@ fun MainApp(
             isBiometricEnabled = isBiometricEnabled,
             onBiometricToggled = { enabled ->
                 isBiometricEnabled = enabled
+                toast?.show(
+                    if (enabled) {
+                        if (isBn) "বায়োমেট্রিক লক চালু হয়েছে" else "Biometric lock enabled"
+                    } else {
+                        if (isBn) "বায়োমেট্রিক লক বন্ধ হয়েছে" else "Biometric lock disabled"
+                    }
+                )
             },
             onLockNow = {
                 isAppLocked = true

@@ -422,8 +422,8 @@ fun SecurityDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = if (isBn) "ফাইন্যান্স ম্যানেজার • ১০০% অফলাইন ও সুরক্ষিত • BDT ৳"
-                    else "Finance Manager • 100% Offline & Secure • BDT ৳",
+                    text = if (isBn) "মাই ফাইন্যান্স • ১০০% অফলাইন ও সুরক্ষিত"
+                    else "My Finance • 100% Offline & Secure",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterHorizontally)

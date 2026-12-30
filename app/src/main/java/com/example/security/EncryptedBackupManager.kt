@@ -178,7 +178,7 @@ object EncryptedBackupManager {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/octet-stream"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Finance Manager Encrypted Backup")
+            putExtra(Intent.EXTRA_SUBJECT, "My Finance Encrypted Backup")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(shareIntent, "Save or Share Encrypted Backup"))

@@ -48,10 +48,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.LocalSuccessToast
 import com.example.ui.components.ThemedCardSurface
 import com.example.ui.components.cardContentColor
 import com.example.ui.components.cardSecondaryContentColor
 import com.example.ui.theme.AdminThemeMode
+import com.example.ui.theme.AppIconBrandingManager
 import com.example.ui.theme.CardMaterialStyle
 import com.example.ui.theme.ThemeStudioManager
 import com.example.util.AppLanguage
@@ -60,18 +62,26 @@ import com.example.util.AppLanguage
  * Admin Theme Control Center rendered inside AdminConsoleScreen.
  * Supports all 3 governance modes, Global Theme Lock (preserving user prefs),
  * Default & Featured Theme pickers, Allowed Themes allow-list,
- * Force Update All Users, and Reset All to Default.
+ * Force Update All Users, Reset All to Default, and App Icon & Logo Manager.
  */
 @Composable
 internal fun AdminThemeControlContent(
     themeManager: ThemeStudioManager,
     language: AppLanguage,
-    onActionMessage: (String) -> Unit
+    onActionMessage: (String) -> Unit,
+    brandingManager: AppIconBrandingManager? = null
 ) {
     val isBn = language == AppLanguage.BN
     val settings by themeManager.adminSettings.collectAsStateWithLifecycle()
+    val toast = LocalSuccessToast.current
     var showForceConfirm by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+
+    fun notify(msgEn: String, msgBn: String) {
+        val msg = if (isBn) msgBn else msgEn
+        onActionMessage(msg)
+        toast?.show(msg)
+    }
 
     val fg = cardContentColor(settings.defaultTheme.cardStyle)
     val subFg = cardSecondaryContentColor(settings.defaultTheme.cardStyle)
@@ -143,7 +153,7 @@ internal fun AdminThemeControlContent(
                             .fillMaxWidth()
                             .clickable {
                                 themeManager.setAdminMode(mode)
-                                onActionMessage("Theme mode updated to ${mode.labelEn}")
+                                notify("Theme mode updated to ${mode.labelEn}", "থিম মোড আপডেট: ${mode.labelBn}")
                             }
                             .testTag("admin_theme_mode_${mode.id}"),
                         shape = RoundedCornerShape(14.dp),
@@ -161,7 +171,7 @@ internal fun AdminThemeControlContent(
                                 selected = selected,
                                 onClick = {
                                     themeManager.setAdminMode(mode)
-                                    onActionMessage("Theme mode updated to ${mode.labelEn}")
+                                    notify("Theme mode updated to ${mode.labelEn}", "থিম মোড আপডেট: ${mode.labelBn}")
                                 }
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -210,7 +220,10 @@ internal fun AdminThemeControlContent(
                         checked = settings.lockGlobal,
                         onCheckedChange = {
                             themeManager.setGlobalThemeLock(it)
-                            onActionMessage(if (it) "Global Theme Lock enabled (personal themes preserved)." else "Global Theme Lock disabled — personal themes restored.")
+                            notify(
+                                if (it) "Global Theme Lock enabled" else "Global Theme Lock disabled",
+                                if (it) "গ্লোবাল থিম লক চালু হয়েছে" else "গ্লোবাল থিম লক বন্ধ হয়েছে"
+                            )
                         },
                         modifier = Modifier.testTag("admin_global_lock_switch")
                     )
@@ -257,7 +270,7 @@ internal fun AdminThemeControlContent(
                             selected = settings.defaultTheme.cardStyle == style,
                             onClick = {
                                 themeManager.setAdminDefaultTheme(settings.defaultTheme.copy(cardStyle = style))
-                                onActionMessage("Default theme set to ${style.labelEn}")
+                                notify("Default theme set to ${style.labelEn}", "ডিফল্ট থিম: ${style.labelBn}")
                             },
                             label = { Text(if (isBn) style.labelBn else style.labelEn) }
                         )
@@ -279,7 +292,7 @@ internal fun AdminThemeControlContent(
                             selected = settings.featuredTheme == style,
                             onClick = {
                                 themeManager.setFeaturedTheme(style)
-                                onActionMessage("Featured theme set to ${style.labelEn}")
+                                notify("Featured theme set to ${style.labelEn}", "ফিচার্ড থিম: ${style.labelBn}")
                             },
                             label = { Text(if (isBn) style.labelBn else style.labelEn) }
                         )
@@ -356,6 +369,15 @@ internal fun AdminThemeControlContent(
                 Text(if (isBn) "সবাইকে আপডেট" else "Force Update")
             }
         }
+
+        // Section 10: Admin Dynamic App Icon & Brand Logo Manager
+        if (brandingManager != null) {
+            AdminAppIconManagerSection(
+                brandingManager = brandingManager,
+                language = language,
+                onActionMessage = onActionMessage
+            )
+        }
     }
 
     if (showForceConfirm) {
@@ -375,7 +397,10 @@ internal fun AdminThemeControlContent(
                 Button(onClick = {
                     themeManager.forceUpdateAllUsers()
                     showForceConfirm = false
-                    onActionMessage("Forced global theme pushed to all users (personal prefs preserved).")
+                    notify(
+                        "Forced global theme pushed to all users",
+                        "সবাইকে গ্লোবাল থিম পাঠানো হয়েছে"
+                    )
                 }) { Text(if (isBn) "নিশ্চিত করুন" else "Confirm") }
             },
             dismissButton = {
@@ -401,7 +426,10 @@ internal fun AdminThemeControlContent(
                 Button(onClick = {
                     themeManager.resetAllToDefault()
                     showResetConfirm = false
-                    onActionMessage("All theme settings reset to default.")
+                    notify(
+                        "All theme settings reset to default",
+                        "সব থিম ডিফল্টে রিসেট হয়েছে"
+                    )
                 }) { Text(if (isBn) "রিসেট করুন" else "Reset") }
             },
             dismissButton = {

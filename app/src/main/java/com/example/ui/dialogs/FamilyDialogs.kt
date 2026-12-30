@@ -522,7 +522,7 @@ fun ConflictReviewDialog(
                     text = if (isBn) {
                         "কোনো তথ্য স্বয়ংক্রিয়ভাবে মুছে ফেলা হবে না। আপনি কোনটি রাখবেন তা বেছে নিন।"
                     } else {
-                        "Finance Manager never silently overwrites conflicting records. Choose explicitly:"
+                        "My Finance never silently overwrites conflicting records. Choose explicitly:"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

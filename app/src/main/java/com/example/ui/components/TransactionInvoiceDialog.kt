@@ -185,7 +185,7 @@ fun TransactionInvoiceDialog(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = if (isBn) "ফাইন্যান্স ম্যানেজার" else "FINANCE MANAGER",
+                                        text = if (isBn) "মাই ফাইন্যান্স" else "MY FINANCE",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White,

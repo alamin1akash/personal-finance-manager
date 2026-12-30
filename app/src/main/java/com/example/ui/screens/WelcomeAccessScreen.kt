@@ -23,12 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,9 +64,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cloud.AdminAuthState
 import com.example.ui.AdminViewModel
+import com.example.ui.components.BrandLogoView
+import com.example.ui.components.LocalSuccessToast
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.EmeraldPrimaryBright
@@ -76,6 +80,8 @@ import com.example.ui.theme.LocalDynamicTheme
 import com.example.ui.theme.ThemeAccent
 import com.example.ui.theme.ThemeStudioManager
 import com.example.util.AppLanguage
+import com.example.util.BiometricAuthManager
+import com.example.util.BiometricCapability
 import com.example.util.Strings
 
 enum class FamilyEntryAction {
@@ -96,6 +102,9 @@ fun WelcomeAccessScreen(
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
+    val context = LocalContext.current
+    val toast = LocalSuccessToast.current
+    val isBiometricEnabled = remember { BiometricAuthManager.isBiometricSecurityEnabled(context) }
     val adminAuthState by adminViewModel.authState.collectAsStateWithLifecycle()
     val isLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
     val hasRestorableAdmin = remember(adminAuthState) {
@@ -136,20 +145,10 @@ fun WelcomeAccessScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Shield,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
+                            BrandLogoView(
+                                size = 48.dp,
+                                cornerRadius = 14.dp
+                            )
                             Surface(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -198,7 +197,7 @@ fun WelcomeAccessScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AccessBadgePill(if (isBn) "৩-রোল নিরাপত্তা" else "3-Role RBAC")
                             AccessBadgePill(if (isBn) "সার্ভার অডিট লগ" else "Audited Admin")
-                            AccessBadgePill(if (isBn) "BDT পয়সা" else "Exact Poysha")
+                            AccessBadgePill(if (isBn) "নিখুঁত পয়সা" else "Exact Poysha")
                         }
                     }
                 }
@@ -431,16 +430,56 @@ fun WelcomeAccessScreen(
             }
         }
 
-        // Offline Personal Finance Entry
+        // Offline Personal Finance Entry & Biometric Login
         item {
-            OutlinedButton(
-                onClick = onContinuePersonal,
-                modifier = Modifier.fillMaxWidth().testTag("welcome_continue_personal"),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isBn) "ব্যক্তিগত অফলাইন ড্যাশবোর্ডে যান" else "Continue to Personal Dashboard")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (isBiometricEnabled) {
+                    Button(
+                        onClick = {
+                            val activity = context as? FragmentActivity
+                            val capability = BiometricAuthManager.checkCapability(context)
+                            if (activity != null && capability == BiometricCapability.AVAILABLE) {
+                                BiometricAuthManager.showBiometricPrompt(
+                                    activity = activity,
+                                    title = Strings.biometricPromptTitle(language),
+                                    subtitle = if (isBn) "My Finance-এ প্রবেশ করতে যাচাই করুন" else "Verify identity to enter My Finance",
+                                    negativeButtonText = Strings.cancel(language),
+                                    onSuccess = {
+                                        toast?.show(if (isBn) "বায়োমেট্রিক লগইন সফল" else "Biometric login successful")
+                                        onContinuePersonal()
+                                    },
+                                    onError = { _, err ->
+                                        toast?.show(err.toString(), isError = true)
+                                    }
+                                )
+                            } else {
+                                toast?.show(
+                                    if (isBn) "এই ডিভাইসে বায়োমেট্রিক প্রস্তুত নয়" else "Biometrics unavailable on this device",
+                                    isError = true
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("welcome_biometric_login"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (isBn) "বায়োমেট্রিক লগইন" else "Biometric Login")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onContinuePersonal,
+                    modifier = Modifier.fillMaxWidth().testTag("welcome_continue_personal"),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (isBn) "ব্যক্তিগত অফলাইন ড্যাশবোর্ডে যান" else "Continue to Personal Dashboard")
+                }
             }
         }
 
@@ -468,7 +507,12 @@ fun WelcomeAccessScreen(
                                 .size(if (selected) 26.dp else 20.dp)
                                 .clip(CircleShape)
                                 .background(accent.brightLight)
-                                .clickable { themeManager.setQuickWelcomeAccent(accent) }
+                                .clickable {
+                                    themeManager.setQuickWelcomeAccent(accent)
+                                    toast?.show(
+                                        if (isBn) "থিম প্রিভিউ: ${accent.labelEn}" else "Accent: ${accent.labelEn}"
+                                    )
+                                }
                                 .testTag("welcome_theme_swatch_${accent.id}")
                         )
                     }

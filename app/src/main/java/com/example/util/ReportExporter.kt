@@ -608,7 +608,7 @@ object ReportExporter {
         paint.color = Color.rgb(100, 116, 139)
         paint.textSize = 20f
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText("Generated with Finance Manager • Verified Digital Record", padding, height - padding - 20f, paint)
+        canvas.drawText("Generated with My Finance • Verified Digital Record", padding, height - padding - 20f, paint)
     }
 
     private fun buildTextReport(

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.LocalSuccessToast
 import com.example.ui.components.ThemedCardSurface
 import com.example.ui.components.cardContentColor
 import com.example.ui.components.cardSecondaryContentColor
@@ -81,6 +82,7 @@ fun ThemeStudioScreen(
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
+    val toast = LocalSuccessToast.current
     val adminSettings by themeManager.adminSettings.collectAsStateWithLifecycle()
     val userPrefs by themeManager.userPrefs.collectAsStateWithLifecycle()
     val isLockedByAdmin = adminSettings.lockGlobal ||
@@ -216,7 +218,7 @@ fun ThemeStudioScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isBn) "ফাইন্যান্স ম্যানেজার কার্ড" else "Finance Manager Card",
+                                    text = if (isBn) "মাই ফাইন্যান্স কার্ড" else "My Finance Card",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = subFg
                                 )
@@ -505,7 +507,9 @@ fun ThemeStudioScreen(
                         themeManager.resetUserThemeToDefault()
                         draft = adminSettings.defaultTheme
                         onApplyAppMode(adminSettings.defaultTheme.appMode)
-                        feedbackMessage = if (isBn) "ডিফল্ট থিমে ফিরে গেছে।" else "Reset to Admin default theme."
+                        val msg = if (isBn) "ডিফল্ট থিমে ফিরে গেছে" else "Reset to default theme"
+                        feedbackMessage = msg
+                        toast?.show(msg)
                     },
                     enabled = !isLockedByAdmin,
                     modifier = Modifier.weight(1f).testTag("theme_studio_reset")
@@ -519,9 +523,13 @@ fun ThemeStudioScreen(
                         val applied = themeManager.applyUserTheme(draft)
                         if (applied) {
                             onApplyAppMode(draft.appMode)
+                            val msg = if (isBn) "সফলভাবে সেভ হয়েছে" else "Theme applied"
                             feedbackMessage = if (isBn) "থিম সংরক্ষিত ও প্রয়োগ হয়েছে!" else "Theme applied & saved across sessions!"
+                            toast?.show(msg)
                         } else {
-                            feedbackMessage = if (isBn) "গ্লোবাল লক চালু আছে।" else "Blocked by Admin Global Theme Lock."
+                            val err = if (isBn) "গ্লোবাল লক চালু আছে" else "Blocked by Admin theme lock"
+                            feedbackMessage = err
+                            toast?.show(err, isError = true)
                         }
                     },
                     enabled = !isLockedByAdmin,

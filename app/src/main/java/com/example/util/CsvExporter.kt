@@ -74,7 +74,7 @@ object CsvExporter {
 
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/csv"
-                putExtra(Intent.EXTRA_SUBJECT, "Finance Manager Transactions Export")
+                putExtra(Intent.EXTRA_SUBJECT, "My Finance Transactions Export")
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

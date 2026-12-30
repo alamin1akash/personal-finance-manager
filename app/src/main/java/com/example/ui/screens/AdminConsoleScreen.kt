@@ -77,6 +77,7 @@ import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 
+import com.example.ui.theme.AppIconBrandingManager
 import com.example.ui.theme.ThemeStudioManager
 
 @Composable
@@ -85,6 +86,7 @@ fun AdminConsoleScreen(
     language: AppLanguage,
     onExitToWelcome: () -> Unit,
     themeManager: ThemeStudioManager? = null,
+    brandingManager: AppIconBrandingManager? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -304,7 +306,8 @@ fun AdminConsoleScreen(
                     AdminThemeControlContent(
                         themeManager = themeManager,
                         language = language,
-                        onActionMessage = { localThemeBanner = it }
+                        onActionMessage = { localThemeBanner = it },
+                        brandingManager = brandingManager
                     )
                 }
             }
