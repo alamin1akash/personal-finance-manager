@@ -5,6 +5,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -190,7 +191,13 @@ class SupabaseClient(
     ): Result<JSONArray> = withContext(Dispatchers.IO) {
         runCatching {
             val cfg = requireConfig()
-            val url = "${cfg.url}/rest/v1/$tableName?updated_at=gt.$sinceIsoUtc&order=updated_at.asc&limit=$limit"
+            val safeTable = tableName.trim().takeIf { Regex("^[a-zA-Z0-9_]+$").matches(it) }
+                ?: throw IllegalArgumentException("Invalid table name.")
+            val url = "${cfg.url}/rest/v1/$safeTable".toHttpUrl().newBuilder()
+                .addQueryParameter("updated_at", "gt.$sinceIsoUtc")
+                .addQueryParameter("order", "updated_at.asc")
+                .addQueryParameter("limit", limit.coerceIn(1, 500).toString())
+                .build()
             val request = Request.Builder()
                 .url(url)
                 .addHeader("apikey", cfg.anonKey)
@@ -200,6 +207,84 @@ class SupabaseClient(
             JSONArray(executeString(request))
         }
     }
+
+    suspend fun fetchGlobalThemeSettings(): Result<JSONObject?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cfg = requireConfig()
+            val url = "${cfg.url}/rest/v1/global_theme_settings".toHttpUrl().newBuilder()
+                .addQueryParameter("id", "eq.1")
+                .addQueryParameter("select", "*")
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("apikey", cfg.anonKey)
+                .get()
+                .build()
+            val arr = JSONArray(executeString(request))
+            if (arr.length() > 0) arr.optJSONObject(0) else null
+        }
+    }
+
+    suspend fun updateGlobalThemeSettings(
+        accessToken: String,
+        mode: String,
+        lockGlobal: Boolean,
+        defaultThemeJson: JSONObject,
+        availableThemesJson: JSONArray,
+        featuredTheme: String
+    ): Result<JSONObject> = callRpcJson(
+        "admin_update_global_theme_settings",
+        accessToken,
+        JSONObject()
+            .put("p_mode", mode)
+            .put("p_lock_global", lockGlobal)
+            .put("p_default_theme", defaultThemeJson)
+            .put("p_available_themes", availableThemesJson)
+            .put("p_featured_theme", featuredTheme)
+    ).mapCatching { JSONObject(it) }
+
+    suspend fun upsertUserThemePreference(
+        accessToken: String,
+        userId: String,
+        personalThemeJson: JSONObject?,
+        accountCardStylesJson: JSONObject
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cfg = requireConfig()
+            val body = JSONObject()
+                .put("user_id", userId)
+                .put("personal_theme_json", personalThemeJson ?: JSONObject.NULL)
+                .put("account_card_styles_json", accountCardStylesJson)
+            val request = Request.Builder()
+                .url("${cfg.url}/rest/v1/user_theme_preferences")
+                .addHeader("apikey", cfg.anonKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=minimal")
+                .post(body.toString().toRequestBody(jsonMediaType))
+                .build()
+            executeVoid(request)
+        }
+    }
+
+    suspend fun fetchUserThemePreference(accessToken: String, userId: String): Result<JSONObject?> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cfg = requireConfig()
+                val url = "${cfg.url}/rest/v1/user_theme_preferences".toHttpUrl().newBuilder()
+                    .addQueryParameter("user_id", "eq.$userId")
+                    .addQueryParameter("select", "*")
+                    .build()
+                val request = Request.Builder()
+                    .url(url)
+                    .addHeader("apikey", cfg.anonKey)
+                    .addHeader("Authorization", "Bearer $accessToken")
+                    .get()
+                    .build()
+                val arr = JSONArray(executeString(request))
+                if (arr.length() > 0) arr.optJSONObject(0) else null
+            }
+        }
 
     /**
      * Subscribes to Supabase Realtime postgres_changes as a lightweight invalidation signal.
@@ -217,8 +302,9 @@ class SupabaseClient(
         val socket = httpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val filterObj = JSONObject().put("event", "*").put("schema", "public")
-                if (!familyId.isNullOrBlank()) {
-                    filterObj.put("filter", "family_id=eq.$familyId")
+                val safeFamilyId = familyId?.trim()?.takeIf { Regex("^[a-fA-F0-9-]{8,64}$").matches(it) }
+                if (safeFamilyId != null) {
+                    filterObj.put("filter", "family_id=eq.$safeFamilyId")
                 }
                 val joinMsg = JSONObject()
                     .put("topic", "realtime:public")

@@ -105,6 +105,8 @@ fun SettingsScreen(
     onOpenThemeStudio: () -> Unit = {},
     onOpenCardDesigner: () -> Unit = {},
     profile: UserProfile? = null,
+    isSignedIn: Boolean = false,
+    isSuperAdmin: Boolean = false,
     onOpenProfile: () -> Unit = {},
     onLogoutConfirmed: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -482,19 +484,29 @@ fun SettingsScreen(
                     onClick = onOpenBackupRestore,
                     testTag = "settings_open_backup"
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingsRowItem(
-                    icon = Icons.Default.AdminPanelSettings,
-                    iconTint = EmeraldPrimary,
-                    title = if (isBn) "অ্যাক্সেস পোর্টাল ও অ্যাডমিন লগইন" else "Access Portal & Admin Login",
-                    subtitle = if (isBn) "স্বাগতম স্ক্রিন, ফ্যামিলি অ্যাক্সেস ও সুপার অ্যাডমিন" else "Welcome screen, Family access & Super Admin",
-                    onClick = onOpenWelcome,
-                    testTag = "settings_open_welcome"
-                )
+                if (!isSignedIn || isSuperAdmin) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    SettingsRowItem(
+                        icon = Icons.Default.AdminPanelSettings,
+                        iconTint = EmeraldPrimary,
+                        title = if (isSuperAdmin) {
+                            if (isBn) "সুপার অ্যাডমিন কনসোল" else "Super Admin Console"
+                        } else {
+                            if (isBn) "অ্যাক্সেস পোর্টাল ও লগইন" else "Access Portal & Sign In"
+                        },
+                        subtitle = if (isSuperAdmin) {
+                            if (isBn) "যাচাইকৃত অ্যাডমিন ড্যাশবোর্ড খুলুন" else "Open verified admin control center"
+                        } else {
+                            if (isBn) "সাইন ইন করে ক্লাউড ও রোল অ্যাক্সেস চালু করুন" else "Sign in for cloud sync and role dashboard"
+                        },
+                        onClick = onOpenWelcome,
+                        testTag = "settings_open_welcome"
+                    )
+                }
             }
         }
 
-        // About Finance Manager
+        // About My Finance
         item {
             SettingsSectionCard(
                 title = Strings.aboutApp(language),

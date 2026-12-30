@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -455,7 +455,7 @@ fun AutoSyncSettingsTab(
                             onClick = { onUndoProcessed(item) },
                             modifier = Modifier.testTag("undo_pending_${item.id}")
                         ) {
-                            Icon(Icons.Default.Undo, contentDescription = Strings.undo(language), modifier = Modifier.size(15.dp))
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = Strings.undo(language), modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(Strings.undo(language), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }

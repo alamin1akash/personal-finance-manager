@@ -101,10 +101,13 @@ fun AdminConsoleScreen(
     val families by adminViewModel.families.collectAsStateWithLifecycle()
     val selectedOverview by adminViewModel.selectedOverview.collectAsStateWithLifecycle()
     val auditLogs by adminViewModel.auditLogs.collectAsStateWithLifecycle()
+    val latestInviteCode by adminViewModel.latestInviteCode.collectAsStateWithLifecycle()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     var activeTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Families, 2: Audit Log, 3: Themes
     var localThemeBanner by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var showCreateFamilyDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showExitConfirmDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
     var newFamilyName by remember { androidx.compose.runtime.mutableStateOf("") }
     var newFamilyCurrency by remember { androidx.compose.runtime.mutableStateOf("BDT") }
     val toast = LocalSuccessToast.current
@@ -116,6 +119,8 @@ fun AdminConsoleScreen(
     BackHandler {
         if (selectedOverview != null) {
             adminViewModel.clearSelectedFamily()
+        } else if (authState is AdminAuthState.Authorized) {
+            showExitConfirmDialog = true
         } else {
             onExitToWelcome()
         }
@@ -159,7 +164,15 @@ fun AdminConsoleScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                IconButton(onClick = onExitToWelcome) {
+                                IconButton(
+                                    onClick = {
+                                        if (authState is AdminAuthState.Authorized) {
+                                            showExitConfirmDialog = true
+                                        } else {
+                                            onExitToWelcome()
+                                        }
+                                    }
+                                ) {
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                                 }
                                 Column {
@@ -412,13 +425,74 @@ fun AdminConsoleScreen(
                                 shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                             ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(overview.familyName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     Text(
                                         text = "Tx: ${overview.transactionCount} • Pending Allowances: ${overview.pendingAllowances} • Requests: ${overview.pendingRequests}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { adminViewModel.createFamilyInvite(overview.familyId, role = "OWNER", expiresInHours = 48) },
+                                            enabled = !isLoading,
+                                            modifier = Modifier.weight(1f).testTag("admin_invite_owner_button")
+                                        ) {
+                                            Text(if (isBn) "ওনার আমন্ত্রণ" else "Invite Owner", maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { adminViewModel.createFamilyInvite(overview.familyId, role = "MEMBER", expiresInHours = 48) },
+                                            enabled = !isLoading,
+                                            modifier = Modifier.weight(1f).testTag("admin_invite_member_button")
+                                        ) {
+                                            Text(if (isBn) "সদস্য আমন্ত্রণ" else "Invite Member", maxLines = 1)
+                                        }
+                                    }
+                                    latestInviteCode?.let { (role, code) ->
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = if (isBn) "$role এককালীন আমন্ত্রণ কোড (৪৮ ঘন্টা)" else "$role Single-Use Code (48h)",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                    Text(
+                                                        text = code,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.testTag("admin_generated_invite_code")
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(code))
+                                                        toast?.show(if (isBn) "কোড কপি হয়েছে" else "Invite code copied")
+                                                    },
+                                                    modifier = Modifier.testTag("admin_copy_invite_code_button")
+                                                ) {
+                                                    Text(if (isBn) "কপি" else "Copy")
+                                                }
+                                                TextButton(onClick = { adminViewModel.clearLatestInviteCode() }) {
+                                                    Text(if (isBn) "বন্ধ" else "Dismiss")
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -611,6 +685,38 @@ fun AdminConsoleScreen(
             dismissButton = {
                 TextButton(onClick = { showCreateFamilyDialog = false }) {
                     Text(if (isBn) "বাতিল" else "Cancel")
+                }
+            }
+        )
+    }
+
+    if (showExitConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirmDialog = false },
+            title = { Text(if (isBn) "অ্যাডমিন সেশন থেকে বের হবেন?" else "Sign Out of Admin Console?") },
+            text = {
+                Text(
+                    if (isBn) {
+                        "লগইন স্ক্রিনে ফিরতে হলে নিরাপত্তা রক্ষার্থে বর্তমান SUPER_ADMIN সেশনটি সাইন আউট করা হবে।"
+                    } else {
+                        "For security, returning to the login screen will sign out your active SUPER_ADMIN session."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExitConfirmDialog = false
+                        adminViewModel.signOut(onSignedOut = onExitToWelcome)
+                    },
+                    modifier = Modifier.testTag("admin_confirm_exit_signout_button")
+                ) {
+                    Text(if (isBn) "সাইন আউট" else "Sign Out")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirmDialog = false }) {
+                    Text(if (isBn) "থাকুন" else "Stay")
                 }
             }
         )

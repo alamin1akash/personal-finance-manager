@@ -601,6 +601,83 @@ class ThemeStudioManager(
         updateAdmin { it.copy(mode = AdminThemeMode.FORCE_GLOBAL, lockGlobal = true) }
     }
 
+    fun updateAdminPolicy(settings: AdminThemeSettings) = updateAdmin { settings }
+
+    suspend fun pullGlobalFromCloud(client: com.example.cloud.SupabaseClient): Result<Boolean> = runCatching {
+        val row = client.fetchGlobalThemeSettings().getOrThrow() ?: return@runCatching false
+        val modeStr = row.optString("mode", "")
+        val lockGlobal = row.optBoolean("lock_global", false)
+        val featured = row.optString("featured_theme", "")
+        val defaultThemeObj = row.optJSONObject("default_theme_json")
+        val availArr = row.optJSONArray("available_themes_json")
+        val mode = when (modeStr) {
+            "force_global" -> AdminThemeMode.FORCE_GLOBAL
+            "selective" -> AdminThemeMode.SELECTIVE_ACCESS
+            else -> AdminThemeMode.DEFAULT_PLUS_PERSONAL
+        }
+        val current = _adminSettings.value
+        val parsedDefault = if (defaultThemeObj != null && defaultThemeObj.length() > 0) {
+            ThemeConfig.fromJson(defaultThemeObj)
+        } else current.defaultTheme
+        val parsedAvailable = if (availArr != null && availArr.length() > 0) {
+            buildSet {
+                for (i in 0 until availArr.length()) {
+                    add(CardMaterialStyle.fromId(availArr.optString(i)))
+                }
+            }
+        } else current.availableThemes
+        updateAdminPolicy(
+            current.copy(
+                mode = mode,
+                lockGlobal = lockGlobal,
+                defaultTheme = parsedDefault,
+                availableThemes = parsedAvailable.ifEmpty { current.availableThemes },
+                featuredTheme = if (featured.isNotBlank()) CardMaterialStyle.fromId(featured) else current.featuredTheme
+            )
+        )
+        true
+    }
+
+    suspend fun pushGlobalToCloud(
+        client: com.example.cloud.SupabaseClient,
+        accessToken: String
+    ): Result<Unit> {
+        val s = _adminSettings.value
+        val modeStr = when (s.mode) {
+            AdminThemeMode.FORCE_GLOBAL -> "force_global"
+            AdminThemeMode.SELECTIVE_ACCESS -> "selective"
+            AdminThemeMode.DEFAULT_PLUS_PERSONAL -> "default_plus_personal"
+        }
+        val availArr = org.json.JSONArray().apply {
+            s.availableThemes.forEach { put(it.id) }
+        }
+        return client.updateGlobalThemeSettings(
+            accessToken = accessToken,
+            mode = modeStr,
+            lockGlobal = s.lockGlobal,
+            defaultThemeJson = s.defaultTheme.toJson(),
+            availableThemesJson = availArr,
+            featuredTheme = s.featuredTheme.id
+        ).map { Unit }
+    }
+
+    suspend fun pushUserPrefsToCloud(
+        client: com.example.cloud.SupabaseClient,
+        accessToken: String,
+        userId: String
+    ): Result<Unit> {
+        val prefs = _userPrefs.value
+        val cardMap = org.json.JSONObject().apply {
+            prefs.accountCardStyles.forEach { (accId, style) -> put(accId.toString(), style.id) }
+        }
+        return client.upsertUserThemePreference(
+            accessToken = accessToken,
+            userId = userId,
+            personalThemeJson = prefs.personalTheme?.toJson(),
+            accountCardStylesJson = cardMap
+        )
+    }
+
     /** Resets Admin rules and clears current user's personal override back to clean Emerald default. */
     fun resetAllToDefault() {
         val freshAdmin = AdminThemeSettings()

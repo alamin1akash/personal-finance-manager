@@ -51,7 +51,12 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     private val sessionStore = SecureSessionStore(application)
     private val supabaseClient = SupabaseClient()
     val authManager = PhoneAuthManager(sessionStore, supabaseClient)
-    private val syncGateway = SupabaseSyncGatewayImpl(authManager, supabaseClient)
+    private val syncGateway = SupabaseSyncGatewayImpl(
+        authManager = authManager,
+        client = supabaseClient,
+        financeDao = database.financeDao(),
+        ledgerDao = database.ledgerDao()
+    )
     private val deviceId = sessionStore.getOrCreateDeviceId()
 
     val financeRepository = FinanceRepository(
@@ -83,7 +88,11 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
-    private val _verifiedRole = MutableStateFlow<com.example.cloud.AppAccessRole?>(null)
+    private val _verifiedRole = MutableStateFlow(
+        sessionStore.loadSession()
+            ?.takeIf { !it.isExpired() }
+            ?.let { sessionStore.loadVerifiedRole(it.userId) }
+    )
     val verifiedRole: StateFlow<com.example.cloud.AppAccessRole?> = _verifiedRole.asStateFlow()
 
     private val _selectedGroupId = MutableStateFlow<Long?>(null)
@@ -236,23 +245,32 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
         _verifiedRole.value = roleInfo.role
         if (roleInfo.role != com.example.cloud.AppAccessRole.SUPER_ADMIN) {
             authManager.applyVerifiedSession(session)
+            sessionStore.saveVerifiedRole(session.userId, roleInfo.role)
             if (sessionStore.getLastSyncEnabled()) {
                 CloudSyncScheduler.schedulePeriodicSync(getApplication())
             }
         } else {
             // Admin session stays isolated in AdminSessionStore.
             authManager.clearLocalSessionState()
+            sessionStore.clearVerifiedRole()
         }
     }
 
     fun setVerifiedRole(role: com.example.cloud.AppAccessRole?) {
         _verifiedRole.value = role
+        val session = authManager.getCurrentSession()
+        if (role != null && session != null && role != com.example.cloud.AppAccessRole.SUPER_ADMIN) {
+            sessionStore.saveVerifiedRole(session.userId, role)
+        } else {
+            sessionStore.clearVerifiedRole()
+        }
     }
 
     fun signOut() {
         viewModelScope.launch {
             CloudSyncScheduler.cancelAll(getApplication())
             authManager.signOut()
+            sessionStore.clearVerifiedRole()
             _verifiedRole.value = null
             _isCloudSyncEnabled.value = false
             _statusMessage.value = "Signed out. Local data remains safe on device."

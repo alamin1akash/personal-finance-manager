@@ -77,9 +77,48 @@ class SecureSessionStore(context: Context) {
         }
     }
 
+    fun saveVerifiedRole(userId: String, role: AppAccessRole) {
+        if (userId.isBlank()) return
+        inMemoryVerifiedRole = userId to role
+        val payload = JSONObject().apply {
+            put("userId", userId)
+            put("role", role.name)
+        }.toString()
+        val encrypted = KeystoreCryptoHelper.encryptString(payload)
+        if (encrypted != null) {
+            prefs.edit().putString(KEY_VERIFIED_ROLE_ENC, encrypted).apply()
+        }
+    }
+
+    fun loadVerifiedRole(userId: String): AppAccessRole? {
+        if (userId.isBlank()) return null
+        val encrypted = prefs.getString(KEY_VERIFIED_ROLE_ENC, null)
+        if (encrypted.isNullOrBlank()) {
+            return inMemoryVerifiedRole?.takeIf { it.first == userId }?.second
+        }
+        val decrypted = KeystoreCryptoHelper.decryptString(encrypted) ?: return null
+        return try {
+            val obj = JSONObject(decrypted)
+            if (obj.optString("userId") != userId) return null
+            AppAccessRole.fromServerString(obj.optString("role", "FAMILY_MEMBER"))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun clearVerifiedRole() {
+        inMemoryVerifiedRole = null
+        prefs.edit().remove(KEY_VERIFIED_ROLE_ENC).apply()
+    }
+
     fun clearSession() {
         inMemoryFallback = null
-        prefs.edit().remove(KEY_SESSION_ENC).remove(KEY_SESSION_LEGACY_CHECK).apply()
+        inMemoryVerifiedRole = null
+        prefs.edit()
+            .remove(KEY_SESSION_ENC)
+            .remove(KEY_SESSION_LEGACY_CHECK)
+            .remove(KEY_VERIFIED_ROLE_ENC)
+            .apply()
     }
 
     fun getLastSyncEnabled(): Boolean = prefs.getBoolean(KEY_SYNC_ENABLED, false)
@@ -92,10 +131,14 @@ class SecureSessionStore(context: Context) {
         private const val PREFS_NAME = "finance_manager_auth_vault"
         private const val KEY_DEVICE_ID = "device_uuid"
         private const val KEY_SESSION_ENC = "session_ks1"
+        private const val KEY_VERIFIED_ROLE_ENC = "verified_role_ks1"
         private const val KEY_SESSION_LEGACY_CHECK = "session_plain"
         private const val KEY_SYNC_ENABLED = "cloud_sync_enabled"
 
         @Volatile
         private var inMemoryFallback: CloudSession? = null
+
+        @Volatile
+        private var inMemoryVerifiedRole: Pair<String, AppAccessRole>? = null
     }
 }

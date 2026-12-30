@@ -17,8 +17,13 @@ VALUES
     ('22222222-2222-2222-2222-222222222222', 'authenticated', 'authenticated', '+8801700000002', NOW(), NOW())
 ON CONFLICT (id) DO NOTHING;
 
+-- Grant SUPER_ADMIN to User A so migration 005 admin-only create_family succeeds in this rollback test
+INSERT INTO public.app_roles (user_id, role)
+VALUES ('11111111-1111-1111-1111-111111111111', 'SUPER_ADMIN')
+ON CONFLICT (user_id) DO UPDATE SET role = 'SUPER_ADMIN';
+
 -- ---------------------------------------------------------------------------
--- Session 1: User A (Owner) creates family + PRIVATE wallet
+-- Session 1: User A (SUPER_ADMIN / Owner) creates family + PRIVATE wallet
 -- ---------------------------------------------------------------------------
 SET LOCAL role = authenticated;
 SET LOCAL "request.jwt.claims" = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';

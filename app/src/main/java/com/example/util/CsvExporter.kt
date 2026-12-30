@@ -28,7 +28,7 @@ object CsvExporter {
             }
 
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val file = File(exportDir, "Finance_Manager_Transactions_$timestamp.csv")
+            val file = File(exportDir, "My_Finance_Transactions_$timestamp.csv")
 
             val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
             val writer = file.bufferedWriter()

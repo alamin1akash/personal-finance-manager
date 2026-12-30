@@ -83,10 +83,6 @@ class BankNotificationListenerService : NotificationListenerService() {
                 val suggestedCategory = learnedCatId
                     ?.let { id -> categories.firstOrNull { it.id == id } }
                     ?: BankMessageParser.suggestCategory(parsed, categories)
-                val feeCategory = categories.firstOrNull {
-                    it.type == com.example.data.model.CategoryType.EXPENSE &&
-                        (it.name.contains("other", ignoreCase = true) || it.name.contains("utilit", ignoreCase = true))
-                }
 
                 val noteParts = mutableListOf<String>()
                 if (parsed.merchantOrParty.isNotBlank()) noteParts.add(parsed.merchantOrParty)
@@ -147,8 +143,8 @@ class BankNotificationListenerService : NotificationListenerService() {
                     matchedWalletName = matchedAccount?.name,
                     autoPosted = false
                 )
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (_: Exception) {
+                // Fail silently on malformed alerts; never log sensitive notification contents.
             }
         }
     }

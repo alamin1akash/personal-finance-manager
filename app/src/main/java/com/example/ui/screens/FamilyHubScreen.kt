@@ -114,6 +114,9 @@ fun FamilyHubScreen(
     language: AppLanguage,
     initialTab: Int = 0,
     canCreateFamily: Boolean = false,
+    verifiedRole: com.example.cloud.AppAccessRole? = null,
+    onUnifiedSignIn: ((String, String) -> Unit)? = null,
+    loginError: String? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -157,6 +160,16 @@ fun FamilyHubScreen(
         listOf("Dashboard", "Reports", "Members", "Permissions", "Allowances", "Sync & Auth", "Devices")
     }
     val activeGroup = familyGroups.firstOrNull { it.id == activeGroupId }
+    val signedInMasked = (authState as? AuthUiState.SignedIn)?.phoneMasked.orEmpty()
+    val currentActorMember = members.firstOrNull {
+        it.isActive && signedInMasked.isNotBlank() && it.phoneMasked == signedInMasked
+    }
+    val canManageFamily = canCreateFamily ||
+        verifiedRole == com.example.cloud.AppAccessRole.SUPER_ADMIN ||
+        verifiedRole == com.example.cloud.AppAccessRole.FAMILY_OWNER ||
+        currentActorMember?.role == FamilyRole.OWNER ||
+        currentActorMember?.role == FamilyRole.ADMIN ||
+        (verifiedRole == null && authState !is AuthUiState.SignedIn && members.none { it.role == FamilyRole.OWNER })
     val activeMembersCount = members.count { it.isActive }
     val sharedBalance = accounts
         .filter { !it.isArchived && it.ownershipMode != WalletOwnershipMode.PRIVATE }
@@ -343,16 +356,18 @@ fun FamilyHubScreen(
                         },
                         onJoinFamily = { showAcceptInvite = true },
                         onGenerateInvite = {
-                            activeGroup?.let { grp ->
-                                val ownerMember = members.firstOrNull { it.role == FamilyRole.OWNER }
-                                familyViewModel.createInvitation(
-                                    groupId = grp.id,
-                                    createdByMemberId = ownerMember?.id,
-                                    role = FamilyRole.MEMBER
-                                ) { created -> inviteToDisplay = created }
+                            if (canManageFamily) {
+                                activeGroup?.let { grp ->
+                                    val ownerMember = currentActorMember ?: members.firstOrNull { it.role == FamilyRole.OWNER }
+                                    familyViewModel.createInvitation(
+                                        groupId = grp.id,
+                                        createdByMemberId = ownerMember?.id,
+                                        role = FamilyRole.MEMBER
+                                    ) { created -> inviteToDisplay = created }
+                                }
                             }
                         },
-                        onSendAllowance = { showSendAllowance = true },
+                        onSendAllowance = { if (canManageFamily) showSendAllowance = true },
                         onSyncNow = { familyViewModel.syncNow() },
                         onOpenTab = { selectedTab = it }
                     )
@@ -381,7 +396,14 @@ fun FamilyHubScreen(
                     EmailAuthCard(
                         authState = authState,
                         language = language,
-                        onSignIn = { email, password -> familyViewModel.signInWithEmail(email, password) },
+                        externalError = loginError,
+                        onSignIn = { email, password ->
+                            if (onUnifiedSignIn != null) {
+                                onUnifiedSignIn(email, password)
+                            } else {
+                                familyViewModel.signInWithEmail(email, password)
+                            }
+                        },
                         onSignOut = { familyViewModel.signOut() }
                     )
                 }
@@ -517,28 +539,30 @@ fun FamilyHubScreen(
                             }
                         }
                     }
-                    item {
-                        val activeGroup = familyGroups.firstOrNull { it.id == activeGroupId }
-                        val ownerMember = members.firstOrNull { it.role == FamilyRole.OWNER }
-                        if (activeGroup != null) {
-                            Button(
-                                onClick = {
-                                    familyViewModel.createInvitation(
-                                        groupId = activeGroup.id,
-                                        createdByMemberId = ownerMember?.id,
-                                        role = FamilyRole.MEMBER
-                                    ) { created -> inviteToDisplay = created }
-                                },
-                                modifier = Modifier.fillMaxWidth().testTag("generate_invite_qr_button")
-                            ) {
-                                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isBn) "QR আমন্ত্রণ কোড তৈরি করুন (৪৮ ঘন্টা)" else "Generate QR Invite (Single-Use, 48h)")
+                    if (canManageFamily) {
+                        item {
+                            val activeGroup = familyGroups.firstOrNull { it.id == activeGroupId }
+                            val ownerMember = currentActorMember ?: members.firstOrNull { it.role == FamilyRole.OWNER }
+                            if (activeGroup != null) {
+                                Button(
+                                    onClick = {
+                                        familyViewModel.createInvitation(
+                                            groupId = activeGroup.id,
+                                            createdByMemberId = ownerMember?.id,
+                                            role = FamilyRole.MEMBER
+                                        ) { created -> inviteToDisplay = created }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("generate_invite_qr_button")
+                                ) {
+                                    Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (isBn) "QR আমন্ত্রণ কোড তৈরি করুন (৪৮ ঘন্টা)" else "Generate QR Invite (Single-Use, 48h)")
+                                }
                             }
                         }
                     }
                     items(members, key = { it.id }) { member ->
-                        val actor = members.firstOrNull { it.role == FamilyRole.OWNER }
+                        val actor = currentActorMember ?: members.firstOrNull { it.role == FamilyRole.OWNER }
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -557,7 +581,7 @@ fun FamilyHubScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (member.isActive && member.role != FamilyRole.OWNER && activeGroupId != null && actor != null) {
+                                if (canManageFamily && member.isActive && member.role != FamilyRole.OWNER && activeGroupId != null && actor != null) {
                                     TextButton(
                                         onClick = { familyViewModel.removeMember(activeGroupId, actor.id, member.id) }
                                     ) {
@@ -643,35 +667,43 @@ fun FamilyHubScreen(
                                     }
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                WalletOwnershipMode.entries.forEach { mode ->
-                                    FilterChip(
-                                        selected = acc.ownershipMode == mode,
-                                        onClick = { familyViewModel.updateWalletOwnershipMode(acc, mode) },
-                                        label = { Text(mode.name) }
-                                    )
+                            if (canManageFamily) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    WalletOwnershipMode.entries.forEach { mode ->
+                                        FilterChip(
+                                            selected = acc.ownershipMode == mode,
+                                            onClick = { familyViewModel.updateWalletOwnershipMode(acc, mode) },
+                                            label = { Text(mode.name) }
+                                        )
+                                    }
                                 }
-                            }
-                            if (acc.ownershipMode != WalletOwnershipMode.PRIVATE) {
-                                val nonOwnerMembers = members.filter { it.isActive && it.role != FamilyRole.OWNER }
-                                if (nonOwnerMembers.isEmpty()) {
-                                    Text(
-                                        text = if (isBn) "অনুমতি দিতে প্রথমে সদস্য যোগ করুন।" else "Add a family member first to assign 8-flag permissions.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                } else {
-                                    nonOwnerMembers.forEach { m ->
-                                        OutlinedButton(
-                                            onClick = { permEditorTarget = acc to m },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(if (isBn) "${m.displayName}-এর ৮-ফ্ল্যাগ অনুমতি সম্পাদনা" else "Edit 8-Flag Perms for ${m.displayName}")
+                                if (acc.ownershipMode != WalletOwnershipMode.PRIVATE) {
+                                    val nonOwnerMembers = members.filter { it.isActive && it.role != FamilyRole.OWNER }
+                                    if (nonOwnerMembers.isEmpty()) {
+                                        Text(
+                                            text = if (isBn) "অনুমতি দিতে প্রথমে সদস্য যোগ করুন।" else "Add a family member first to assign 8-flag permissions.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        nonOwnerMembers.forEach { m ->
+                                            OutlinedButton(
+                                                onClick = { permEditorTarget = acc to m },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(if (isBn) "${m.displayName}-এর ৮-ফ্ল্যাগ অনুমতি সম্পাদনা" else "Edit 8-Flag Perms for ${m.displayName}")
+                                            }
                                         }
                                     }
                                 }
+                            } else {
+                                Text(
+                                    text = if (isBn) "শুধুমাত্র ফ্যামিলি ওনার বা অ্যাডমিন অনুমতি পরিবর্তন করতে পারবেন।" else "Read-only: only Family Owner or Super Admin can modify sharing permissions.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -702,7 +734,7 @@ fun FamilyHubScreen(
                     ) {
                         Button(
                             onClick = { showSendAllowance = true },
-                            enabled = activeGroupId != null && members.isNotEmpty(),
+                            enabled = canManageFamily && activeGroupId != null && members.isNotEmpty(),
                             modifier = Modifier.weight(1f).testTag("open_send_allowance_button")
                         ) {
                             Text(if (isBn) "অ্যালাউন্স পাঠান" else "Send Allowance")
@@ -734,7 +766,7 @@ fun FamilyHubScreen(
                                     Text(req.status.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TransferBlue)
                                 }
                                 if (req.note.isNotBlank()) Text(req.note, style = MaterialTheme.typography.bodySmall)
-                                if (req.status == AllowanceRequestStatus.PENDING) {
+                                if (canManageFamily && req.status == AllowanceRequestStatus.PENDING) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
                                             onClick = { familyViewModel.acceptAllowance(req.id, req.sourceWalletId, req.destinationWalletId) },
@@ -775,7 +807,7 @@ fun FamilyHubScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (req.status == MoneyRequestStatus.PENDING || req.status == MoneyRequestStatus.PARTIALLY_APPROVED) {
+                                if (canManageFamily && (req.status == MoneyRequestStatus.PENDING || req.status == MoneyRequestStatus.PARTIALLY_APPROVED)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = { partialApproveTarget = req }, modifier = Modifier.weight(1f)) {
                                             Text(if (isBn) "আংশিক/পূর্ণ অনুমোদন" else "Approve")
@@ -957,6 +989,7 @@ fun FamilyHubScreen(
 private fun EmailAuthCard(
     authState: AuthUiState,
     language: AppLanguage,
+    externalError: String? = null,
     onSignIn: (String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -1072,8 +1105,10 @@ private fun EmailAuthCard(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("password_auth_input")
                     )
-                    if (authState is AuthUiState.Error) {
-                        Text(authState.message, style = MaterialTheme.typography.bodySmall, color = ExpenseRed)
+                    val errText = externalError?.takeIf { it.isNotBlank() }
+                        ?: (authState as? AuthUiState.Error)?.message
+                    if (!errText.isNullOrBlank()) {
+                        Text(errText, style = MaterialTheme.typography.bodySmall, color = ExpenseRed)
                     }
                     Button(
                         onClick = { onSignIn(emailInput, passwordInput) },

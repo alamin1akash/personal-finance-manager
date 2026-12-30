@@ -36,7 +36,11 @@ class CloudSyncWorker(
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val db = AppDatabase.getDatabase(applicationContext, scope)
         val deviceId = sessionStore.getOrCreateDeviceId()
-        val gateway = SupabaseSyncGatewayImpl(authManager)
+        val gateway = SupabaseSyncGatewayImpl(
+            authManager = authManager,
+            financeDao = db.financeDao(),
+            ledgerDao = db.ledgerDao()
+        )
         val repo = FamilyAndSyncRepository(
             ledgerDao = db.ledgerDao(),
             syncGateway = gateway,

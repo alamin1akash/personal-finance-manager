@@ -55,6 +55,9 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     private val _auditLogs = MutableStateFlow<List<AdminAuditRecord>>(emptyList())
     val auditLogs: StateFlow<List<AdminAuditRecord>> = _auditLogs.asStateFlow()
 
+    private val _latestInviteCode = MutableStateFlow<Pair<String, String>?>(null)
+    val latestInviteCode: StateFlow<Pair<String, String>?> = _latestInviteCode.asStateFlow()
+
     fun clearMessage() {
         _statusMessage.value = null
     }
@@ -65,6 +68,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearSelectedFamily() {
         _selectedOverview.value = null
+        _latestInviteCode.value = null
+    }
+
+    fun clearLatestInviteCode() {
+        _latestInviteCode.value = null
     }
 
     fun signInUnified(
@@ -230,6 +238,29 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun createFamilyInvite(familyId: String, role: String = "OWNER", expiresInHours: Int = 48) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            val token = authManager.getValidAccessToken()
+            if (token == null) {
+                _statusMessage.value = "Admin session expired. Please sign in again."
+                _isLoading.value = false
+                return@launch
+            }
+            gateway.createFamilyInvitation(token, familyId, role, expiresInHours).fold(
+                onSuccess = { code ->
+                    _latestInviteCode.value = role to code
+                    _statusMessage.value = "Generated single-use $role invite code (expires in ${expiresInHours}h)."
+                    refreshDashboardInternal()
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "Failed to generate invite code."
+                }
+            )
+            _isLoading.value = false
+        }
+    }
+
     fun signOut(onSignedOut: () -> Unit = {}) {
         viewModelScope.launch {
             authManager.signOut()
@@ -244,5 +275,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         _families.value = emptyList()
         _selectedOverview.value = null
         _auditLogs.value = emptyList()
+        _latestInviteCode.value = null
     }
 }

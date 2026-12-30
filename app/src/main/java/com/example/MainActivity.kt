@@ -290,7 +290,15 @@ fun MainApp(
     val familyGroups by familyViewModel.familyGroups.collectAsStateWithLifecycle()
     val activeProfile by profileManager.profile.collectAsStateWithLifecycle()
     val verifiedRole by familyViewModel.verifiedRole.collectAsStateWithLifecycle()
+    val adminLoginError by adminViewModel.loginError.collectAsStateWithLifecycle()
     val toast = LocalSuccessToast.current
+
+    // Sync global theme policy from Supabase in background when configured (never modifies financial data)
+    LaunchedEffect(Unit) {
+        if (com.example.cloud.SupabaseConfig.isConfigured) {
+            themeManager.pullGlobalFromCloud(com.example.cloud.SupabaseClient())
+        }
+    }
 
     fun screenForRole(role: AppAccessRole): AppScreen = when (LaunchFlowController.resolveRoleDashboard(role)) {
         RoleDashboardRoute.ADMIN_CONSOLE -> AppScreen.ADMIN_CONSOLE
@@ -385,10 +393,9 @@ fun MainApp(
         )
     } else {
         // BackHandler: keep navigation predictable across Welcome, Admin Console, Settings sub-screens, and tabs
-        if (currentScreen != AppScreen.DASHBOARD && currentScreen != AppScreen.WELCOME) {
+        if (currentScreen != AppScreen.DASHBOARD && currentScreen != AppScreen.WELCOME && currentScreen != AppScreen.ADMIN_CONSOLE) {
             BackHandler {
                 currentScreen = when (currentScreen) {
-                    AppScreen.ADMIN_CONSOLE -> AppScreen.WELCOME
                     AppScreen.MY_CARD_DESIGNER -> AppScreen.THEME_STUDIO
                     AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS, AppScreen.PROFILE -> AppScreen.SETTINGS
                     else -> AppScreen.DASHBOARD
@@ -729,10 +736,18 @@ fun MainApp(
                         },
                         onOpenSecurity = { showSecurityDialog = true },
                         onOpenBackupRestore = { showBackupRestoreDialog = true },
-                        onOpenWelcome = { currentScreen = AppScreen.WELCOME },
+                        onOpenWelcome = {
+                            currentScreen = if (adminAuthState is AdminAuthState.Authorized) {
+                                AppScreen.ADMIN_CONSOLE
+                            } else {
+                                AppScreen.WELCOME
+                            }
+                        },
                         onOpenThemeStudio = { currentScreen = AppScreen.THEME_STUDIO },
                         onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER },
                         profile = activeProfile,
+                        isSignedIn = authState is AuthUiState.SignedIn,
+                        isSuperAdmin = adminAuthState is AdminAuthState.Authorized,
                         onOpenProfile = { currentScreen = AppScreen.PROFILE },
                         onLogoutConfirmed = { handleLogout() }
                     )
@@ -773,7 +788,23 @@ fun MainApp(
                         hideBalances = hideBalances,
                         language = language,
                         initialTab = familyInitialTab,
-                        canCreateFamily = adminAuthState is AdminAuthState.Authorized
+                        canCreateFamily = adminAuthState is AdminAuthState.Authorized,
+                        verifiedRole = verifiedRole,
+                        loginError = adminLoginError,
+                        onUnifiedSignIn = { email, password ->
+                            adminViewModel.signInUnified(email, password) { session, roleInfo ->
+                                familyViewModel.applyUnifiedLogin(session, roleInfo)
+                                profileManager.switchUser(
+                                    userId = session.userId,
+                                    role = badgeForRole(roleInfo.role),
+                                    emailHint = session.phoneMasked,
+                                    displayNameHint = if (roleInfo.role == AppAccessRole.SUPER_ADMIN) "Admin" else ""
+                                )
+                                themeManager.switchUser(session.userId)
+                                viewModel.switchUserPreferences(session.userId)
+                                currentScreen = screenForRole(roleInfo.role)
+                            }
+                        }
                     )
                 }
             }

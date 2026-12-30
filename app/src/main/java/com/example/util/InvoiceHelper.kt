@@ -180,7 +180,7 @@ object InvoiceHelper {
             // Fallback if public save was not possible
             if (savedUri == null && targetFile == null) {
                 val appDownloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                    ?: context.filesDir
+                    ?: File(context.filesDir, "invoices").apply { mkdirs() }
                 val destFile = File(appDownloadsDir, fileName)
                 destFile.writeBytes(fileBytes)
                 targetFile = destFile

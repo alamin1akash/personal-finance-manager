@@ -4,5 +4,5 @@
     <cache-path name="invoice_exports" path="invoices/" />
     <cache-path name="encrypted_backups" path="backups/" />
     <external-files-path name="external_invoices" path="Download/" />
-    <files-path name="internal_files" path="." />
+    <files-path name="internal_invoices" path="invoices/" />
 </paths>

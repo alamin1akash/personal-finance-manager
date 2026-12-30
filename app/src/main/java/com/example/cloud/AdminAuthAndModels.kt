@@ -191,6 +191,12 @@ interface AdminGateway {
     suspend fun setUserRestriction(accessToken: String, targetUserId: String, restricted: Boolean, reason: String): Result<Unit>
     suspend fun getSystemStatus(accessToken: String): Result<AdminSystemStatus>
     suspend fun getAuditLogs(accessToken: String, limit: Int = 100): Result<List<AdminAuditRecord>>
+    suspend fun createFamilyInvitation(
+        accessToken: String,
+        familyId: String,
+        role: String = "OWNER",
+        expiresInHours: Int = 48
+    ): Result<String> = Result.failure(UnsupportedOperationException("Invitations not implemented for this gateway."))
 }
 
 class SupabaseAdminGateway(
@@ -401,6 +407,24 @@ class SupabaseAdminGateway(
                 }
             }
         }
+
+    override suspend fun createFamilyInvitation(
+        accessToken: String,
+        familyId: String,
+        role: String,
+        expiresInHours: Int
+    ): Result<String> = client.callRpcJson(
+        "create_family_invitation",
+        accessToken,
+        JSONObject()
+            .put("p_family_id", familyId)
+            .put("p_role", role.uppercase().takeIf { it in setOf("OWNER", "ADMIN", "MEMBER") } ?: "MEMBER")
+            .put("p_expires_in_hours", expiresInHours.coerceIn(1, 168))
+            .put("p_single_use", true)
+    ).mapCatching { raw ->
+        val obj = JSONObject(raw)
+        obj.optString("code").ifBlank { throw IllegalStateException("Server did not return an invite code.") }
+    }
 }
 
 /**

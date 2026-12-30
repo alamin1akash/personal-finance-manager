@@ -23,7 +23,7 @@ enum class AppIconPreset(
     val labelEn: String,
     val labelBn: String,
     val aliasClassName: String,
-    @DrawableRes val previewDrawableRes: Int,
+    @param:DrawableRes val previewDrawableRes: Int,
     val primaryColor: Color,
     val accentColor: Color,
     val glyphColor: Color

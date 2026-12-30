@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Exclude hardware-bound auth & admin session vaults from cloud Auto Backup -->
+        <!-- Exclude hardware-bound auth, admin, and security vaults plus local financial DB from cloud Auto Backup -->
         <exclude domain="sharedpref" path="finance_manager_auth_vault.xml" />
         <exclude domain="sharedpref" path="finance_manager_admin_vault.xml" />
+        <exclude domain="sharedpref" path="takatracker_security_prefs.xml" />
+        <exclude domain="database" path="personal_finance_manager.db" />
+        <exclude domain="database" path="personal_finance_manager.db-wal" />
+        <exclude domain="database" path="personal_finance_manager.db-shm" />
     </cloud-backup>
     <device-transfer>
-        <!-- Exclude hardware-bound auth & admin session vaults from device-to-device transfer -->
+        <!-- Exclude hardware-bound auth, admin, and security vaults plus local financial DB from device transfer -->
         <exclude domain="sharedpref" path="finance_manager_auth_vault.xml" />
         <exclude domain="sharedpref" path="finance_manager_admin_vault.xml" />
+        <exclude domain="sharedpref" path="takatracker_security_prefs.xml" />
+        <exclude domain="database" path="personal_finance_manager.db" />
+        <exclude domain="database" path="personal_finance_manager.db-wal" />
+        <exclude domain="database" path="personal_finance_manager.db-shm" />
     </device-transfer>
 </data-extraction-rules>

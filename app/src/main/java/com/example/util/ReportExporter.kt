@@ -53,7 +53,7 @@ object ReportExporter {
         if (!exportDir.exists()) exportDir.mkdirs()
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Finance_Manager_Report_$timestamp.pdf"
+        val fileName = "My_Finance_Report_$timestamp.pdf"
         val pdfFile = File(exportDir, fileName)
 
         try {
@@ -126,7 +126,7 @@ object ReportExporter {
         if (!exportDir.exists()) exportDir.mkdirs()
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Finance_Manager_Summary_$timestamp.jpg"
+        val fileName = "My_Finance_Summary_$timestamp.jpg"
         val jpgFile = File(exportDir, fileName)
 
         return try {
@@ -186,7 +186,7 @@ object ReportExporter {
         if (!exportDir.exists()) exportDir.mkdirs()
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "Finance_Manager_Statement_$timestamp.csv"
+        val fileName = "My_Finance_Statement_$timestamp.csv"
         val csvFile = File(exportDir, fileName)
 
         return try {

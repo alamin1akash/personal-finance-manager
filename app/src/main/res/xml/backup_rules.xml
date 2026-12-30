@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude hardware-bound auth & admin session vaults from Android Auto Backup (pre-API 31) -->
+    <!-- Exclude hardware-bound auth, admin, and security vaults plus local financial DB from Auto Backup -->
     <exclude domain="sharedpref" path="finance_manager_auth_vault.xml" />
     <exclude domain="sharedpref" path="finance_manager_admin_vault.xml" />
+    <exclude domain="sharedpref" path="takatracker_security_prefs.xml" />
+    <exclude domain="database" path="personal_finance_manager.db" />
+    <exclude domain="database" path="personal_finance_manager.db-wal" />
+    <exclude domain="database" path="personal_finance_manager.db-shm" />
 </full-backup-content>

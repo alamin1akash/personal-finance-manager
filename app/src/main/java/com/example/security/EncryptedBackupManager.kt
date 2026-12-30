@@ -164,7 +164,7 @@ object EncryptedBackupManager {
     fun writeBackupToCacheFile(context: Context, encryptedJson: String): File {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val dir = File(context.cacheDir, "backups").apply { mkdirs() }
-        val file = File(dir, "FinanceManager_Backup_$stamp.fmbak")
+        val file = File(dir, "My_Finance_Backup_$stamp.fmbak")
         file.writeText(encryptedJson, Charsets.UTF_8)
         return file
     }
