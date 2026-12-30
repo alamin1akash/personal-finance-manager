@@ -1,0 +1,56 @@
+name: Build My Finance APK (Android)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle CLI
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore gradle-wrapper.jar if missing
+        run: |
+          GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" | head -n 1)
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "gradlew not found in repository"
+            exit 1
+          fi
+          APP_DIR=$(dirname "$GRADLEW_PATH")
+          JAR_PATH="$APP_DIR/gradle/wrapper/gradle-wrapper.jar"
+          PROP_PATH="$APP_DIR/gradle/wrapper/gradle-wrapper.properties"
+
+          if [ ! -f "$JAR_PATH" ]; then
+            echo "gradle-wrapper.jar missing, downloading..."
+            mkdir -p "$APP_DIR/gradle/wrapper"
+            GRADLE_VER=$(sed -n 's/.*gradle-\([0-9.]*\)-.*/\1/p' "$PROP_PATH" | head -n 1)
+            GRADLE_VER=${GRADLE_VER:-8.9}
+            curl -fSL "https://raw.githubusercontent.com/gradle/gradle/v${GRADLE_VER}/gradle/wrapper/gradle-wrapper.jar" -o "$JAR_PATH" || \
+            curl -fSL "https://github.com/gradle/gradle/raw/v${GRADLE_VER}/gradle/wrapper/gradle-wrapper.jar" -o "$JAR_PATH"
+          fi
+
+      - name: Build Debug APK
+        run: |
+          GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" | head -n 1)
+          APP_DIR=$(dirname "$GRADLEW_PATH")
+          chmod +x "$APP_DIR/gradlew"
+          (cd "$APP_DIR" && ./gradlew assembleDebug --no-daemon)
+          mkdir -p apk_out
+          find "$APP_DIR" -path "*/outputs/apk/debug/*.apk" -exec cp {} apk_out/ \;
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-finance-debug-apk
+          path: apk_out/*.apk
