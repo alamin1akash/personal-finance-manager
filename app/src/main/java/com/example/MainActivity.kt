@@ -123,7 +123,8 @@ import com.example.util.UserRoleBadge
 import com.example.ui.AdminViewModel
 import com.example.ui.FamilySyncViewModel
 import com.example.ui.screens.AdminConsoleScreen
-import com.example.ui.screens.FamilyEntryAction
+import com.example.cloud.AppAccessRole
+import com.example.util.RoleDashboardRoute
 import com.example.ui.screens.FamilyHubScreen
 import com.example.ui.screens.MyCardDesignerScreen
 import com.example.ui.screens.ThemeStudioScreen
@@ -288,13 +289,36 @@ fun MainApp(
     val adminAuthState by adminViewModel.authState.collectAsStateWithLifecycle()
     val familyGroups by familyViewModel.familyGroups.collectAsStateWithLifecycle()
     val activeProfile by profileManager.profile.collectAsStateWithLifecycle()
+    val verifiedRole by familyViewModel.verifiedRole.collectAsStateWithLifecycle()
     val toast = LocalSuccessToast.current
 
+    fun screenForRole(role: AppAccessRole): AppScreen = when (LaunchFlowController.resolveRoleDashboard(role)) {
+        RoleDashboardRoute.ADMIN_CONSOLE -> AppScreen.ADMIN_CONSOLE
+        RoleDashboardRoute.FAMILY_DASHBOARD -> {
+            familyInitialTab = 0
+            AppScreen.FAMILY
+        }
+        RoleDashboardRoute.MEMBER_DASHBOARD -> AppScreen.DASHBOARD
+    }
+
+    fun badgeForRole(role: AppAccessRole): UserRoleBadge = when (role) {
+        AppAccessRole.SUPER_ADMIN -> UserRoleBadge.ADMIN
+        AppAccessRole.FAMILY_OWNER -> UserRoleBadge.FAMILY
+        AppAccessRole.FAMILY_MEMBER -> UserRoleBadge.MEMBER
+    }
+
+    fun resolveActiveScreen(): AppScreen = when {
+        adminAuthState is AdminAuthState.Authorized -> AppScreen.ADMIN_CONSOLE
+        verifiedRole != null -> screenForRole(verifiedRole!!)
+        else -> AppScreen.DASHBOARD
+    }
+
     // Keep per-user Theme, Profile, and Language strictly isolated when cloud user signs in
-    LaunchedEffect(authState) {
+    LaunchedEffect(authState, verifiedRole) {
         if (authState is AuthUiState.SignedIn) {
             val signedIn = authState as AuthUiState.SignedIn
-            val role = if (familyGroups.isNotEmpty()) UserRoleBadge.FAMILY else UserRoleBadge.MEMBER
+            val role = verifiedRole?.let { badgeForRole(it) }
+                ?: if (familyGroups.isNotEmpty()) UserRoleBadge.FAMILY else UserRoleBadge.MEMBER
             profileManager.switchUser(
                 userId = signedIn.userId,
                 role = role,
@@ -311,6 +335,8 @@ fun MainApp(
         familyViewModel.signOut()
         if (adminAuthState is AdminAuthState.Authorized) {
             adminViewModel.signOut()
+        } else {
+            adminViewModel.clearLoginError()
         }
         // Theme, language, profile, and biometric preferences stay safely preserved per user
         currentScreen = AppScreen.WELCOME
@@ -329,19 +355,11 @@ fun MainApp(
                 when (LaunchFlowController.resolveDestination(hasValidSession, lockConfigured)) {
                     LaunchDestination.BIOMETRIC_LOCK -> {
                         isAppLocked = true
-                        currentScreen = if (adminAuthState is AdminAuthState.Authorized && authState !is AuthUiState.SignedIn) {
-                            AppScreen.ADMIN_CONSOLE
-                        } else {
-                            AppScreen.DASHBOARD
-                        }
+                        currentScreen = resolveActiveScreen()
                     }
                     LaunchDestination.DASHBOARD -> {
                         isAppLocked = false
-                        currentScreen = if (adminAuthState is AdminAuthState.Authorized && authState !is AuthUiState.SignedIn) {
-                            AppScreen.ADMIN_CONSOLE
-                        } else {
-                            AppScreen.DASHBOARD
-                        }
+                        currentScreen = resolveActiveScreen()
                     }
                     LaunchDestination.LOGIN -> {
                         // Always land directly on the Login screen when signed out
@@ -565,30 +583,24 @@ fun MainApp(
                         familyViewModel = familyViewModel,
                         language = language,
                         onToggleLanguage = { viewModel.toggleLanguage() },
-                        onFamilyAction = { action ->
-                            familyInitialTab = when (action) {
-                                FamilyEntryAction.OWNER_LOGIN -> 5
-                                FamilyEntryAction.JOIN_FAMILY -> 2
-                            }
-                            currentScreen = AppScreen.FAMILY
+                        onRoleSignedIn = { session, roleInfo ->
+                            familyViewModel.applyUnifiedLogin(session, roleInfo)
+                            profileManager.switchUser(
+                                userId = session.userId,
+                                role = badgeForRole(roleInfo.role),
+                                emailHint = session.phoneMasked,
+                                displayNameHint = if (roleInfo.role == AppAccessRole.SUPER_ADMIN) "Admin" else ""
+                            )
+                            themeManager.switchUser(session.userId)
+                            viewModel.switchUserPreferences(session.userId)
+                            currentScreen = screenForRole(roleInfo.role)
                         },
-                        onMemberSignedIn = { currentScreen = AppScreen.DASHBOARD },
-                        onContinuePersonal = { currentScreen = AppScreen.DASHBOARD },
-                        onAdminAuthorized = {
-                            val authorized = adminAuthState as? AdminAuthState.Authorized
-                            if (authorized != null) {
-                                profileManager.switchUser(
-                                    userId = authorized.userId,
-                                    role = UserRoleBadge.ADMIN,
-                                    emailHint = authorized.emailMasked,
-                                    displayNameHint = "Admin"
-                                )
-                                themeManager.switchUser(authorized.userId)
-                                viewModel.switchUserPreferences(authorized.userId)
-                            }
-                            currentScreen = AppScreen.ADMIN_CONSOLE
+                        onResumeActiveSession = {
+                            currentScreen = resolveActiveScreen()
                         },
-                        themeManager = themeManager
+                        onContinueOfflinePreview = {
+                            currentScreen = AppScreen.DASHBOARD
+                        }
                     )
 
                     AppScreen.ADMIN_CONSOLE -> AdminConsoleScreen(

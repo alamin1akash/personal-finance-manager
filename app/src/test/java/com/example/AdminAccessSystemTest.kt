@@ -402,4 +402,63 @@ class AdminAccessSystemTest {
         assertTrue("Formula injection must be neutralized", csv.contains("\"'=FORMULA_TEST\""))
         assertFalse(csv.contains("Private item"))
     }
+
+    @Test
+    fun unifiedLoginRoutesByRoleWithStrictVaultIsolation() = runTest {
+        val gateway = FakeAdminGateway(isConfigured = true)
+        val adminManager = AdminAuthManager(adminStore, gateway)
+        val coordinator = com.example.cloud.UnifiedAuthCoordinator(gateway, adminManager, familyStore)
+
+        // 1. SUPER_ADMIN -> Admin Console, token strictly in adminStore only
+        gateway.nextSession = validSession(userId = "super-1")
+        gateway.nextRole = VerifiedRoleInfo("super-1", AppAccessRole.SUPER_ADMIN, false)
+        val adminRes = coordinator.signIn("admin@example.com", "strongPass123").getOrThrow()
+        assertEquals(
+            com.example.util.RoleDashboardRoute.ADMIN_CONSOLE,
+            com.example.util.LaunchFlowController.resolveRoleDashboard(adminRes.roleInfo.role)
+        )
+        assertNotNull(adminStore.loadSession())
+        assertNull(familyStore.loadSession())
+
+        // 2. FAMILY_OWNER -> Family Dashboard, token strictly in familyStore only (adminStore wiped!)
+        gateway.nextSession = validSession(userId = "owner-1")
+        gateway.nextRole = VerifiedRoleInfo("owner-1", AppAccessRole.FAMILY_OWNER, false)
+        val ownerRes = coordinator.signIn("owner@example.com", "ownerPass123").getOrThrow()
+        assertEquals(
+            com.example.util.RoleDashboardRoute.FAMILY_DASHBOARD,
+            com.example.util.LaunchFlowController.resolveRoleDashboard(ownerRes.roleInfo.role)
+        )
+        assertNull(adminStore.loadSession())
+        assertNotNull(familyStore.loadSession())
+        assertEquals("owner-1", familyStore.loadSession()?.userId)
+
+        // 3. FAMILY_MEMBER -> Member Dashboard, token strictly in familyStore only
+        gateway.nextSession = validSession(userId = "member-1")
+        gateway.nextRole = VerifiedRoleInfo("member-1", AppAccessRole.FAMILY_MEMBER, false)
+        val memberRes = coordinator.signIn("member@example.com", "memberPass123").getOrThrow()
+        assertEquals(
+            com.example.util.RoleDashboardRoute.MEMBER_DASHBOARD,
+            com.example.util.LaunchFlowController.resolveRoleDashboard(memberRes.roleInfo.role)
+        )
+        assertNull(adminStore.loadSession())
+        assertNotNull(familyStore.loadSession())
+        assertEquals("member-1", familyStore.loadSession()?.userId)
+    }
+
+    @Test
+    fun unifiedLoginRejectsRestrictedUserAndClearsBothVaults() = runTest {
+        val gateway = FakeAdminGateway(isConfigured = true)
+        val adminManager = AdminAuthManager(adminStore, gateway)
+        val coordinator = com.example.cloud.UnifiedAuthCoordinator(gateway, adminManager, familyStore)
+
+        gateway.nextSession = validSession(userId = "blocked-1")
+        gateway.nextRole = VerifiedRoleInfo("blocked-1", AppAccessRole.FAMILY_OWNER, isRestricted = true, restrictionReason = "Suspended")
+
+        val result = coordinator.signIn("blocked@example.com", "password123")
+        assertTrue(result.isFailure)
+        assertNull(adminStore.loadSession())
+        assertNull(familyStore.loadSession())
+        assertEquals(1, gateway.logoutCalls)
+    }
 }
+

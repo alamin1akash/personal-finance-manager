@@ -23,13 +23,22 @@ import kotlinx.coroutines.launch
  */
 class AdminViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionStore = AdminSessionStore(application)
+    private val familySessionStore = com.example.cloud.SecureSessionStore(application)
     private val gateway: AdminGateway = SupabaseAdminGateway()
     val authManager = AdminAuthManager(sessionStore, gateway)
+    private val unifiedCoordinator = com.example.cloud.UnifiedAuthCoordinator(
+        gateway = gateway,
+        adminAuthManager = authManager,
+        familySessionStore = familySessionStore
+    )
 
     val authState: StateFlow<AdminAuthState> = authManager.state
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -50,8 +59,40 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = null
     }
 
+    fun clearLoginError() {
+        _loginError.value = null
+    }
+
     fun clearSelectedFamily() {
         _selectedOverview.value = null
+    }
+
+    fun signInUnified(
+        email: String,
+        password: String,
+        onSuccess: (com.example.cloud.CloudSession, com.example.cloud.VerifiedRoleInfo) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _loginError.value = null
+            unifiedCoordinator.signIn(email, password).fold(
+                onSuccess = { result ->
+                    if (result.roleInfo.role == com.example.cloud.AppAccessRole.SUPER_ADMIN) {
+                        _statusMessage.value = "Verified SUPER_ADMIN session active. All access is logged."
+                        refreshDashboardInternal()
+                    } else {
+                        clearData()
+                    }
+                    onSuccess(result.session, result.roleInfo)
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Invalid email or password."
+                    _loginError.value = msg
+                    _statusMessage.value = msg
+                }
+            )
+            _isLoading.value = false
+        }
     }
 
     fun signIn(email: String, password: String, onAuthorized: () -> Unit = {}) {

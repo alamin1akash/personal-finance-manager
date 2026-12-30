@@ -381,9 +381,7 @@ fun FamilyHubScreen(
                     EmailAuthCard(
                         authState = authState,
                         language = language,
-                        allowSelfSignUp = canCreateFamily,
                         onSignIn = { email, password -> familyViewModel.signInWithEmail(email, password) },
-                        onSignUp = { email, password -> familyViewModel.signUpWithEmail(email, password) },
                         onSignOut = { familyViewModel.signOut() }
                     )
                 }
@@ -490,7 +488,7 @@ fun FamilyHubScreen(
                             onClick = { showAcceptInvite = true },
                             modifier = Modifier.weight(1f).testTag("open_join_family_button")
                         ) {
-                            Text(if (isBn) "কোডে যোগ দিন" else "Join by Code")
+                            Text(if (isBn) "বিদ্যমান পরিবারে যোগ দিন" else "Join Existing Family")
                         }
                     }
                 }
@@ -865,7 +863,7 @@ fun FamilyHubScreen(
             language = language,
             onDismiss = { showCreateFamily = false },
             onConfirm = { name, owner ->
-                familyViewModel.createFamily(name, owner)
+                familyViewModel.createFamily(name, owner, isSuperAdmin = canCreateFamily)
                 showCreateFamily = false
             }
         )
@@ -959,16 +957,13 @@ fun FamilyHubScreen(
 private fun EmailAuthCard(
     authState: AuthUiState,
     language: AppLanguage,
-    allowSelfSignUp: Boolean = false,
     onSignIn: (String, String) -> Unit,
-    onSignUp: (String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
     val isBn = language == AppLanguage.BN
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var isCreateAccountMode by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1043,32 +1038,15 @@ private fun EmailAuthCard(
                             )
                         }
                     }
-                    if (allowSelfSignUp) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = !isCreateAccountMode,
-                                onClick = { isCreateAccountMode = false },
-                                label = { Text(if (isBn) "সাইন ইন" else "Sign In") },
-                                modifier = Modifier.testTag("auth_mode_signin")
-                            )
-                            FilterChip(
-                                selected = isCreateAccountMode,
-                                onClick = { isCreateAccountMode = true },
-                                label = { Text(if (isBn) "নতুন অ্যাকাউন্ট" else "Create Account") },
-                                modifier = Modifier.testTag("auth_mode_signup")
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = if (isBn) {
-                                "অ্যাকাউন্ট শুধুমাত্র অ্যাডমিন তৈরি করতে পারবেন। আপনার ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করুন।"
-                            } else {
-                                "Accounts are provisioned by Admin only. Sign in with your assigned credentials."
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = if (isBn) {
+                            "অ্যাকাউন্ট শুধুমাত্র অ্যাডমিন তৈরি করতে পারবেন। আপনার ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করুন।"
+                        } else {
+                            "Accounts are provisioned by Admin only. Sign in with your assigned credentials."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     OutlinedTextField(
                         value = emailInput,
                         onValueChange = { emailInput = it },
@@ -1098,23 +1076,11 @@ private fun EmailAuthCard(
                         Text(authState.message, style = MaterialTheme.typography.bodySmall, color = ExpenseRed)
                     }
                     Button(
-                        onClick = {
-                            if (isCreateAccountMode) {
-                                onSignUp(emailInput, passwordInput)
-                            } else {
-                                onSignIn(emailInput, passwordInput)
-                            }
-                        },
+                        onClick = { onSignIn(emailInput, passwordInput) },
                         enabled = emailInput.isNotBlank() && passwordInput.length >= 6,
                         modifier = Modifier.fillMaxWidth().testTag("email_auth_submit_button")
                     ) {
-                        Text(
-                            if (isCreateAccountMode) {
-                                if (isBn) "অ্যাকাউন্ট তৈরি করুন" else "Create Account"
-                            } else {
-                                if (isBn) "সাইন ইন করুন" else "Sign In"
-                            }
-                        )
+                        Text(if (isBn) "সাইন ইন করুন" else "Sign In")
                     }
                 }
             }

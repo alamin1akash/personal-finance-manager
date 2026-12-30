@@ -2,11 +2,18 @@ package com.example.util
 
 import android.content.Context
 import android.provider.Settings
+import com.example.cloud.AppAccessRole
 
 enum class LaunchDestination {
     LOGIN,
     BIOMETRIC_LOCK,
     DASHBOARD
+}
+
+enum class RoleDashboardRoute {
+    ADMIN_CONSOLE,
+    FAMILY_DASHBOARD,
+    MEMBER_DASHBOARD
 }
 
 /**
@@ -26,6 +33,12 @@ object LaunchFlowController {
         !hasValidSession -> LaunchDestination.LOGIN
         biometricEnabled -> LaunchDestination.BIOMETRIC_LOCK
         else -> LaunchDestination.DASHBOARD
+    }
+
+    fun resolveRoleDashboard(role: AppAccessRole): RoleDashboardRoute = when (role) {
+        AppAccessRole.SUPER_ADMIN -> RoleDashboardRoute.ADMIN_CONSOLE
+        AppAccessRole.FAMILY_OWNER -> RoleDashboardRoute.FAMILY_DASHBOARD
+        AppAccessRole.FAMILY_MEMBER -> RoleDashboardRoute.MEMBER_DASHBOARD
     }
 
     fun isReducedMotionEnabled(context: Context): Boolean = runCatching {

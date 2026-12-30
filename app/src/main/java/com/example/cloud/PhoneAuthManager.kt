@@ -226,6 +226,25 @@ class PhoneAuthManager(
         }
     }
 
+    fun applyVerifiedSession(session: CloudSession) {
+        sessionStore.saveSession(session)
+        _authState.value = AuthUiState.SignedIn(
+            userId = session.userId,
+            phoneMasked = session.phoneMasked,
+            expiresAtEpochSec = session.expiresAtEpochSec
+        )
+    }
+
+    fun clearLocalSessionState() {
+        sessionStore.clearSession()
+        sessionStore.setSyncEnabled(false)
+        _authState.value = if (SupabaseConfig.isConfigured) {
+            AuthUiState.SignedOut
+        } else {
+            AuthUiState.NotConfigured(SupabaseConfig.current.reason ?: "Not configured")
+        }
+    }
+
     companion object {
         /**
          * Normalizes Bangladesh local numbers (01XXXXXXXXX -> +8801XXXXXXXXX)

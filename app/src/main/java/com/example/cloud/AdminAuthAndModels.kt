@@ -544,6 +544,28 @@ class AdminAuthManager(
         return Result.success(roleInfo)
     }
 
+    fun authorizeVerifiedSession(session: CloudSession, roleInfo: VerifiedRoleInfo) {
+        require(roleInfo.role == AppAccessRole.SUPER_ADMIN && !roleInfo.isRestricted) {
+            "Only unrestricted SUPER_ADMIN sessions can be stored in the admin vault."
+        }
+        sessionStore.saveSession(session)
+        _state.value = AdminAuthState.Authorized(
+            userId = session.userId,
+            emailMasked = session.phoneMasked,
+            role = roleInfo.role,
+            expiresAtEpochSec = session.expiresAtEpochSec
+        )
+    }
+
+    fun clearLocalState(deniedMessage: String? = null) {
+        sessionStore.clearSession()
+        _state.value = when {
+            !deniedMessage.isNullOrBlank() -> AdminAuthState.Denied(deniedMessage)
+            gateway.isConfigured -> AdminAuthState.SignedOut
+            else -> AdminAuthState.NotConfigured("Supabase backend is not configured.")
+        }
+    }
+
     suspend fun signOut() {
         val session = sessionStore.loadSession()
         if (session != null && gateway.isConfigured) {
@@ -554,6 +576,67 @@ class AdminAuthManager(
             AdminAuthState.SignedOut
         } else {
             AdminAuthState.NotConfigured("Supabase backend is not configured.")
+        }
+    }
+}
+
+data class UnifiedLoginSuccess(
+    val session: CloudSession,
+    val roleInfo: VerifiedRoleInfo
+)
+
+/**
+ * Single-form login coordinator that authenticates once via Supabase Auth, verifies the user's
+ * role server-side (`get_my_access_role`), blocks restricted accounts, and stores the session
+ * strictly in the isolated vault matching that role (Admin vault vs Family/Member vault).
+ */
+class UnifiedAuthCoordinator(
+    private val gateway: AdminGateway,
+    private val adminAuthManager: AdminAuthManager,
+    private val familySessionStore: SecureSessionStore
+) {
+    suspend fun signIn(rawEmail: String, password: String): Result<UnifiedLoginSuccess> {
+        if (!gateway.isConfigured) {
+            val err = IllegalStateException("Supabase backend is not configured.")
+            adminAuthManager.clearLocalState()
+            return Result.failure(err)
+        }
+        val email = rawEmail.trim()
+        if (!PhoneAuthManager.isValidEmail(email)) {
+            return Result.failure(IllegalArgumentException("Enter a valid email address."))
+        }
+        if (password.length < 6) {
+            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+        }
+
+        val session = gateway.signInAdmin(email, password).getOrElse { err ->
+            return Result.failure(err)
+        }
+
+        val roleInfo = gateway.fetchMyAccessRole(session.accessToken).getOrElse { err ->
+            gateway.logout(session.accessToken)
+            adminAuthManager.clearLocalState()
+            familySessionStore.clearSession()
+            return Result.failure(err)
+        }
+
+        if (roleInfo.isRestricted) {
+            gateway.logout(session.accessToken)
+            adminAuthManager.clearLocalState("This account is currently restricted.")
+            familySessionStore.clearSession()
+            return Result.failure(SecurityException("Access denied: this account is currently restricted."))
+        }
+
+        return if (roleInfo.role == AppAccessRole.SUPER_ADMIN) {
+            // Strict isolation: SUPER_ADMIN token lives exclusively in AdminSessionStore.
+            familySessionStore.clearSession()
+            adminAuthManager.authorizeVerifiedSession(session, roleInfo)
+            Result.success(UnifiedLoginSuccess(session, roleInfo))
+        } else {
+            // Strict isolation: non-admin tokens NEVER enter AdminSessionStore.
+            adminAuthManager.clearLocalState()
+            familySessionStore.saveSession(session)
+            Result.success(UnifiedLoginSuccess(session, roleInfo))
         }
     }
 }

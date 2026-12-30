@@ -83,6 +83,9 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _verifiedRole = MutableStateFlow<com.example.cloud.AppAccessRole?>(null)
+    val verifiedRole: StateFlow<com.example.cloud.AppAccessRole?> = _verifiedRole.asStateFlow()
+
     private val _selectedGroupId = MutableStateFlow<Long?>(null)
     val selectedGroupId: StateFlow<Long?> = _selectedGroupId.asStateFlow()
 
@@ -226,10 +229,31 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun applyUnifiedLogin(
+        session: com.example.cloud.CloudSession,
+        roleInfo: com.example.cloud.VerifiedRoleInfo
+    ) {
+        _verifiedRole.value = roleInfo.role
+        if (roleInfo.role != com.example.cloud.AppAccessRole.SUPER_ADMIN) {
+            authManager.applyVerifiedSession(session)
+            if (sessionStore.getLastSyncEnabled()) {
+                CloudSyncScheduler.schedulePeriodicSync(getApplication())
+            }
+        } else {
+            // Admin session stays isolated in AdminSessionStore.
+            authManager.clearLocalSessionState()
+        }
+    }
+
+    fun setVerifiedRole(role: com.example.cloud.AppAccessRole?) {
+        _verifiedRole.value = role
+    }
+
     fun signOut() {
         viewModelScope.launch {
             CloudSyncScheduler.cancelAll(getApplication())
             authManager.signOut()
+            _verifiedRole.value = null
             _isCloudSyncEnabled.value = false
             _statusMessage.value = "Signed out. Local data remains safe on device."
         }
@@ -275,7 +299,11 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     // --- Family & Invitations ---
-    fun createFamily(name: String, ownerName: String) {
+    fun createFamily(name: String, ownerName: String, isSuperAdmin: Boolean = false) {
+        if (!isSuperAdmin) {
+            _statusMessage.value = "Only Super Admin can create new families."
+            return
+        }
         viewModelScope.launch {
             runCatching {
                 val phoneMasked = (authState.value as? AuthUiState.SignedIn)?.phoneMasked.orEmpty()

@@ -339,10 +339,14 @@ internal fun FamilyDashboardContent(
                     }
                     FamilyQuickActionItem(
                         icon = Icons.Default.QrCode2,
-                        label = if (isBn) "আমন্ত্রণ" else "Invite",
+                        label = if (hasActiveFamily) {
+                            if (isBn) "আমন্ত্রণ" else "Invite"
+                        } else {
+                            if (isBn) "যোগ দিন" else "Join"
+                        },
                         tint = TransferBlue,
                         onClick = { if (hasActiveFamily) onGenerateInvite() else onJoinFamily() },
-                        testTag = "family_qa_invite",
+                        testTag = if (hasActiveFamily) "family_qa_invite" else "family_qa_join",
                         modifier = Modifier.weight(1f)
                     )
                     FamilyQuickActionItem(
@@ -503,7 +507,7 @@ internal fun FamilyDashboardContent(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (isBn) "কোডে যোগ দিন" else "Join Code",
+                                    text = if (isBn) "বিদ্যমান পরিবারে যোগ দিন" else "Join Existing Family",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )

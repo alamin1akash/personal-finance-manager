@@ -1,98 +1,116 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cloud.AdminAuthState
 import com.example.cloud.AuthUiState
+import com.example.cloud.CloudSession
+import com.example.cloud.SupabaseConfig
+import com.example.cloud.VerifiedRoleInfo
 import com.example.ui.AdminViewModel
 import com.example.ui.FamilySyncViewModel
 import com.example.ui.components.BrandLogoView
 import com.example.ui.components.LocalSuccessToast
-import com.example.ui.theme.DeepNavy
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.EmeraldPrimaryBright
-import com.example.ui.theme.ExpenseRed
-import com.example.ui.theme.LoanOrange
-import com.example.ui.theme.LocalDynamicTheme
-import com.example.ui.theme.ThemeAccent
-import com.example.ui.theme.ThemeStudioManager
 import com.example.util.AppLanguage
 import com.example.util.BiometricAuthManager
 import com.example.util.BiometricCapability
 import com.example.util.Strings
 
-enum class FamilyEntryAction {
-    OWNER_LOGIN,
-    JOIN_FAMILY
-}
+// Fixed obsidian-emerald vault palette so the Login Screen has a signature identity
+// independent of in-app theme pickers.
+private val VaultVoid = Color(0xFF050B11)
+private val VaultDeep = Color(0xFF0B1822)
+private val VaultSurface = Color(0xFF0E1D28)
+private val VaultEmerald = Color(0xFF10B981)
+private val VaultMint = Color(0xFF34D399)
+private val VaultTeal = Color(0xFF0D9488)
+private val VaultTextPrimary = Color(0xFFF3F8FA)
+private val VaultTextMuted = Color(0xFF96ABB8)
+private val VaultError = Color(0xFFFF6B6B)
 
 /**
- * Primary launch Login Screen shown immediately after Splash when signed out.
- * Families and privileged accounts are created strictly by verified SUPER_ADMIN;
- * no self-service Create Family or Create Account options are exposed here.
+ * Signature Obsidian-Glass Login Screen shown when signed out.
+ * - Strictly Login-only (single unified Email + Password form; no Theme selector, no Create Family,
+ *   no Family Owner tab, no Join Existing Family, and no self-service Create Account).
+ * - Automatically routes to the user's dashboard based on server-verified role after sign-in.
  */
 @Composable
 fun WelcomeAccessScreen(
@@ -100,541 +118,641 @@ fun WelcomeAccessScreen(
     familyViewModel: FamilySyncViewModel,
     language: AppLanguage,
     onToggleLanguage: () -> Unit,
-    onFamilyAction: (FamilyEntryAction) -> Unit,
-    onMemberSignedIn: () -> Unit,
-    onContinuePersonal: () -> Unit,
-    onAdminAuthorized: () -> Unit,
-    themeManager: ThemeStudioManager? = null,
+    onRoleSignedIn: (CloudSession, VerifiedRoleInfo) -> Unit,
+    onResumeActiveSession: () -> Unit,
+    onContinueOfflinePreview: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
     val context = LocalContext.current
     val toast = LocalSuccessToast.current
     val isBiometricEnabled = remember { BiometricAuthManager.isBiometricSecurityEnabled(context) }
+    val isBackendConfigured = SupabaseConfig.isConfigured
 
     val adminAuthState by adminViewModel.authState.collectAsStateWithLifecycle()
-    val adminLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
+    val isLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
+    val loginError by adminViewModel.loginError.collectAsStateWithLifecycle()
     val memberAuthState by familyViewModel.authState.collectAsStateWithLifecycle()
-    val hasRestorableAdmin = adminAuthState is AdminAuthState.Authorized
+    val hasActiveSession = adminAuthState is AdminAuthState.Authorized || memberAuthState is AuthUiState.SignedIn
 
-    // 0: Family / Member Login, 1: Admin Login (SUPER_ADMIN only)
-    var loginTab by remember { mutableIntStateOf(0) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var contentVisible by remember { mutableStateOf(false) }
 
-    var memberEmail by remember { mutableStateOf("") }
-    var memberPassword by remember { mutableStateOf("") }
-    var memberPasswordVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        contentVisible = true
+    }
 
-    var adminEmail by remember { mutableStateOf("") }
-    var adminPassword by remember { mutableStateOf("") }
-    var adminPasswordVisible by remember { mutableStateOf(false) }
+    val ambientTransition = rememberInfiniteTransition(label = "vault_ambient")
+    val orbDrift by ambientTransition.animateFloat(
+        initialValue = -0.06f,
+        targetValue = 0.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb_drift"
+    )
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 16.dp)
-            .testTag("welcome_access_screen"),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(VaultVoid, VaultDeep, Color(0xFF07131A))
+                )
+            )
+            .testTag("welcome_access_screen")
     ) {
-        // Brand Hero Banner
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        // Architectural ambient backdrop: luminous radial orbs + precision orbital rings
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            // Upper-left emerald aura
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        VaultEmerald.copy(alpha = 0.28f),
+                        VaultTeal.copy(alpha = 0.10f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * (0.22f + orbDrift), h * 0.16f),
+                    radius = w * 0.78f
+                ),
+                radius = w * 0.78f,
+                center = Offset(w * (0.22f + orbDrift), h * 0.16f)
+            )
+
+            // Lower-right cool cyan/teal aura
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF0EA5E9).copy(alpha = 0.14f),
+                        VaultTeal.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * (0.85f - orbDrift), h * 0.80f),
+                    radius = w * 0.70f
+                ),
+                radius = w * 0.70f,
+                center = Offset(w * (0.85f - orbDrift), h * 0.80f)
+            )
+
+            // Precision concentric rings around hero crest
+            val crestCenter = Offset(w * 0.5f, h * 0.19f)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.045f),
+                radius = w * 0.34f,
+                center = crestCenter,
+                style = Stroke(width = 1.2f)
+            )
+            drawCircle(
+                color = VaultMint.copy(alpha = 0.09f),
+                radius = w * 0.48f,
+                center = crestCenter,
+                style = Stroke(
+                    width = 1.2f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 18f), 0f)
+                )
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.03f),
+                radius = w * 0.66f,
+                center = crestCenter,
+                style = Stroke(width = 1f)
+            )
+
+            // Subtle architectural diagonal hairline
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        VaultMint.copy(alpha = 0.14f),
+                        Color.Transparent
+                    )
+                ),
+                start = Offset(0f, h * 0.56f),
+                end = Offset(w, h * 0.36f),
+                strokeWidth = 1f
+            )
+        }
+
+        // Scrollable foreground layout (keyboard-safe + tablet-centered)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top Minimal Utility Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(DeepNavy, EmeraldPrimary, EmeraldPrimaryBright)))
-                        .padding(20.dp)
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = Color.White.copy(alpha = 0.06f),
+                    modifier = Modifier.border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(99.dp)
+                    )
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (isBackendConfigured) VaultMint else Color(0xFFFBBF24))
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = VaultMint,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (isBn) "নিরাপদ প্রবেশ" else "ENCRYPTED ACCESS",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(99.dp))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(99.dp)
+                        )
+                        .clickable(onClick = onToggleLanguage)
+                        .testTag("welcome_language_toggle"),
+                    color = Color.White.copy(alpha = 0.07f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = "Language",
+                            tint = VaultMint,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isBn) "EN" else "বাং",
+                            color = VaultTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Centerpiece Hero Crest + Floating Glass Sign-In Vault
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp)
+                    .padding(vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AnimatedVisibility(
+                    visible = contentVisible,
+                    enter = fadeIn(tween(380)) + slideInVertically(tween(380)) { -it / 4 }
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Sculpted glowing logo medallion
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(92.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            VaultEmerald.copy(alpha = 0.25f),
+                                            Color.White.copy(alpha = 0.05f)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 1.2.dp,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            VaultMint.copy(alpha = 0.55f),
+                                            Color.White.copy(alpha = 0.12f),
+                                            VaultEmerald.copy(alpha = 0.25f)
+                                        )
+                                    ),
+                                    shape = RoundedCornerShape(28.dp)
+                                )
                         ) {
                             BrandLogoView(
-                                size = 48.dp,
-                                cornerRadius = 14.dp
+                                size = 62.dp,
+                                cornerRadius = 18.dp
                             )
-                            Surface(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable(onClick = onToggleLanguage)
-                                    .testTag("welcome_language_toggle"),
-                                color = Color.White.copy(alpha = 0.18f)
+                        }
+
+                        Text(
+                            text = if (isBn) "ব্যক্তিগত ও পারিবারিক ভল্ট" else "PRIVATE & FAMILY VAULT",
+                            color = VaultMint.copy(alpha = 0.90f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.0.sp
+                        )
+
+                        Text(
+                            text = Strings.appName(language),
+                            fontSize = 34.sp,
+                            lineHeight = 38.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                            color = VaultTextPrimary
+                        )
+
+                        Text(
+                            text = if (isBn) {
+                                "সাইন ইন করলেই আপনার রোল অনুযায়ী ড্যাশবোর্ড খুলবে"
+                            } else {
+                                "Sign in to open your role-verified dashboard"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = VaultTextMuted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(26.dp))
+
+                // Floating Glassmorphic Vault Card
+                AnimatedVisibility(
+                    visible = contentVisible,
+                    enter = fadeIn(tween(460, delayMillis = 80)) + slideInVertically(tween(460, delayMillis = 80)) { it / 5 }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(
+                                elevation = 24.dp,
+                                shape = RoundedCornerShape(28.dp),
+                                ambientColor = VaultEmerald.copy(alpha = 0.35f),
+                                spotColor = Color.Black.copy(alpha = 0.65f)
+                            )
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        VaultSurface.copy(alpha = 0.92f),
+                                        Color(0xFF0A1620).copy(alpha = 0.95f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.22f),
+                                        VaultMint.copy(alpha = 0.28f),
+                                        Color.White.copy(alpha = 0.06f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(28.dp)
+                            )
+                            .padding(22.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = if (isBn) "অ্যাকাউন্ট লগইন" else "Sign In",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = VaultTextPrimary
+                                    )
+                                    Text(
+                                        text = if (isBn) "আপনার ইমেইল ও পাসওয়ার্ড লিখুন" else "Enter your assigned credentials",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = VaultTextMuted
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(VaultEmerald.copy(alpha = 0.16f))
+                                        .border(1.dp, VaultMint.copy(alpha = 0.35f), CircleShape),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Language,
-                                        contentDescription = "Language",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = VaultMint,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                }
+                            }
+
+                            if (hasActiveSession) {
+                                Button(
+                                    onClick = onResumeActiveSession,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("welcome_resume_session"),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = VaultEmerald.copy(alpha = 0.20f),
+                                        contentColor = VaultMint
+                                    )
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (isBn) "EN" else "বাং",
-                                        color = Color.White,
-                                        fontSize = 12.sp,
+                                        text = if (isBn) "ড্যাশবোর্ডে ফিরে যান" else "Resume Your Dashboard",
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = Strings.appName(language),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+
+                            val fieldColors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = VaultTextPrimary,
+                                unfocusedTextColor = VaultTextPrimary,
+                                cursorColor = VaultMint,
+                                focusedBorderColor = VaultMint,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                                focusedLabelColor = VaultMint,
+                                unfocusedLabelColor = VaultTextMuted,
+                                focusedLeadingIconColor = VaultMint,
+                                unfocusedLeadingIconColor = VaultTextMuted,
+                                focusedTrailingIconColor = VaultMint,
+                                unfocusedTrailingIconColor = VaultTextMuted,
+                                focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.03f)
                             )
-                            Text(
-                                text = if (isBn) {
-                                    "নিরাপদ লগইন • পরিবার শুধুমাত্র অ্যাডমিন তৈরি করতে পারবেন"
-                                } else {
-                                    "Secure Login • Admin-managed families & access"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.88f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AccessBadgePill(if (isBn) "অ্যাডমিন নিয়ন্ত্রিত" else "Admin Managed")
-                            AccessBadgePill(if (isBn) "সার্ভার অডিট লগ" else "Audited")
-                            AccessBadgePill(if (isBn) "নিখুঁত পয়সা" else "Exact Poysha")
-                        }
-                    }
-                }
-            }
-        }
 
-        // Primary Login Card (User Login vs Admin Login)
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = if (isBn) "লগইন করুন" else "Sign In",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = loginTab == 0,
-                            onClick = { loginTab = 0 },
-                            leadingIcon = {
-                                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text(if (isBn) "সদস্য / ওনার" else "User Login") },
-                            modifier = Modifier.weight(1f).testTag("login_tab_user")
-                        )
-                        FilterChip(
-                            selected = loginTab == 1,
-                            onClick = { loginTab = 1 },
-                            leadingIcon = {
-                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text(if (isBn) "অ্যাডমিন" else "Admin Login") },
-                            modifier = Modifier.weight(1f).testTag("login_tab_admin")
-                        )
-                    }
-
-                    if (loginTab == 0) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isBn) {
-                                        "নতুন পরিবার ও অ্যাকাউন্ট শুধুমাত্র অ্যাডমিন তৈরি করতে পারেন। অ্যাডমিনের দেওয়া তথ্য দিয়ে লগইন করুন।"
-                                    } else {
-                                        "New families and accounts are created by Admin only. Sign in with your assigned account."
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        if (memberAuthState is AuthUiState.SignedIn) {
-                            Button(
-                                onClick = onMemberSignedIn,
-                                modifier = Modifier.fillMaxWidth().testTag("welcome_resume_member"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isBn) "ড্যাশবোর্ডে প্রবেশ করুন" else "Continue as ${(memberAuthState as AuthUiState.SignedIn).phoneMasked}"
-                                )
-                            }
-                        } else {
                             OutlinedTextField(
-                                value = memberEmail,
-                                onValueChange = { memberEmail = it },
-                                label = { Text(if (isBn) "ইমেইল" else "Email Address") },
+                                value = email,
+                                onValueChange = {
+                                    email = it
+                                    if (loginError != null) adminViewModel.clearLoginError()
+                                },
+                                label = { Text(if (isBn) "ইমেইল ঠিকানা" else "Email Address") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(19.dp))
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("member_email_input")
+                                shape = RoundedCornerShape(16.dp),
+                                colors = fieldColors,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("login_email_input")
                             )
+
                             OutlinedTextField(
-                                value = memberPassword,
-                                onValueChange = { memberPassword = it },
+                                value = password,
+                                onValueChange = {
+                                    password = it
+                                    if (loginError != null) adminViewModel.clearLoginError()
+                                },
                                 label = { Text(if (isBn) "পাসওয়ার্ড" else "Password") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(19.dp))
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                visualTransformation = if (memberPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
-                                    IconButton(onClick = { memberPasswordVisible = !memberPasswordVisible }) {
+                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                         Icon(
-                                            imageVector = if (memberPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = if (memberPasswordVisible) "Hide password" else "Show password"
+                                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
                                         )
                                     }
                                 },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("member_password_input")
-                            )
-                            if (memberAuthState is AuthUiState.Error) {
-                                Text(
-                                    text = (memberAuthState as AuthUiState.Error).message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ExpenseRed
-                                )
-                            } else if (memberAuthState is AuthUiState.NotConfigured) {
-                                Text(
-                                    text = if (isBn) "সুপাবেস কনফিগার করা নেই।" else "Cloud backend is not configured.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ExpenseRed
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    familyViewModel.signInWithEmail(memberEmail, memberPassword) {
-                                        memberPassword = ""
-                                        toast?.show(if (isBn) "সফলভাবে লগইন হয়েছে" else "Signed in successfully")
-                                        onMemberSignedIn()
-                                    }
-                                },
-                                enabled = memberEmail.isNotBlank() && memberPassword.length >= 6,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = fieldColors,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("welcome_member_login_submit"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(if (isBn) "লগইন করুন" else "Sign In")
-                            }
-                        }
+                                    .testTag("login_password_input")
+                            )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                        // Invite Code Row (for Admin-created families)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onFamilyAction(FamilyEntryAction.JOIN_FAMILY) }
-                                .padding(vertical = 8.dp, horizontal = 4.dp)
-                                .testTag("welcome_join_family"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Box(
+                            if (!isBackendConfigured) {
+                                Surface(
+                                    color = VaultError.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(LoanOrange.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
+                                        .fillMaxWidth()
+                                        .border(1.dp, VaultError.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
                                 ) {
-                                    Icon(Icons.Default.QrCode2, contentDescription = null, tint = LoanOrange, modifier = Modifier.size(20.dp))
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
                                     Text(
-                                        text = if (isBn) "আমন্ত্রণ কোড আছে?" else "Have an Invite Code?",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold
+                                        text = if (isBn) {
+                                            "ক্লাউড সার্ভার কনফিগার করা নেই। AI Studio Secrets-এ SUPABASE_URL ও SUPABASE_ANON_KEY যুক্ত করুন।"
+                                        } else {
+                                            "Cloud backend is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Secrets."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = VaultError,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                                     )
+                                }
+                            } else if (!loginError.isNullOrBlank()) {
+                                Surface(
+                                    color = VaultError.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, VaultError.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                                ) {
                                     Text(
-                                        text = if (isBn) "অ্যাডমিন তৈরি করা পরিবারে কোড দিয়ে যোগ দিন" else "Join an Admin-created family with code or QR",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = loginError.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = VaultError,
+                                        modifier = Modifier
+                                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                                            .testTag("login_error_text")
                                     )
                                 }
                             }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else {
-                        // Dedicated Admin Login (Separate Encrypted Vault + Server-Side Role Check)
-                        Surface(
-                            color = DeepNavy.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+
+                            Spacer(modifier = Modifier.height(2.dp))
+
+                            val canSubmit = !isLoading && isBackendConfigured && email.isNotBlank() && password.length >= 6
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (canSubmit) {
+                                            Brush.horizontalGradient(listOf(VaultEmerald, VaultTeal, VaultMint))
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.10f),
+                                                    Color.White.copy(alpha = 0.08f)
+                                                )
+                                            )
+                                        }
+                                    )
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.AdminPanelSettings,
-                                    contentDescription = null,
-                                    tint = DeepNavy,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isBn) {
-                                        "শুধুমাত্র SUPER_ADMIN। প্রতিটি প্রবেশ ও পরিবার তৈরি সার্ভার অডিট লগে সংরক্ষিত হয়।"
-                                    } else {
-                                        "SUPER_ADMIN only. Separate encrypted vault; every access and family creation is logged."
+                                Button(
+                                    onClick = {
+                                        adminViewModel.signInUnified(email, password) { session, roleInfo ->
+                                            password = ""
+                                            toast?.show(if (isBn) "সফলভাবে লগইন হয়েছে" else "Signed in successfully")
+                                            onRoleSignedIn(session, roleInfo)
+                                        }
                                     },
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                    enabled = canSubmit,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                        contentColor = VaultVoid,
+                                        disabledContentColor = VaultTextMuted
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("login_submit_button")
+                                ) {
+                                    if (isLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            color = VaultVoid,
+                                            strokeWidth = 2.4.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                    }
+                                    Text(
+                                        text = if (isBn) "ভল্টে প্রবেশ করুন" else "Sign In",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.3.sp
+                                    )
+                                    if (!isLoading) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
-                        }
 
-                        if (hasRestorableAdmin) {
-                            Button(
-                                onClick = {
-                                    adminViewModel.refreshDashboard()
-                                    onAdminAuthorized()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
-                                modifier = Modifier.fillMaxWidth().testTag("welcome_resume_admin"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isBn) "অ্যাডমিন কনসোল খুলুন" else "Open Admin Console")
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = adminEmail,
-                            onValueChange = { adminEmail = it },
-                            label = { Text(if (isBn) "অ্যাডমিন ইমেইল" else "Admin Email") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
-                        )
-                        OutlinedTextField(
-                            value = adminPassword,
-                            onValueChange = { adminPassword = it },
-                            label = { Text(if (isBn) "পাসওয়ার্ড" else "Password") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            visualTransformation = if (adminPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { adminPasswordVisible = !adminPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (adminPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = if (adminPasswordVisible) "Hide password" else "Show password"
+                            if (isBiometricEnabled && hasActiveSession) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val activity = context as? FragmentActivity
+                                        val capability = BiometricAuthManager.checkCapability(context)
+                                        if (activity != null && capability == BiometricCapability.AVAILABLE) {
+                                            BiometricAuthManager.showBiometricPrompt(
+                                                activity = activity,
+                                                title = Strings.biometricPromptTitle(language),
+                                                subtitle = if (isBn) "My Finance-এ প্রবেশ করতে যাচাই করুন" else "Verify identity to enter My Finance",
+                                                negativeButtonText = Strings.cancel(language),
+                                                onSuccess = {
+                                                    toast?.show(if (isBn) "বায়োমেট্রিক লগইন সফল" else "Biometric login successful")
+                                                    onResumeActiveSession()
+                                                },
+                                                onError = { _, err ->
+                                                    toast?.show(err.toString(), isError = true)
+                                                }
+                                            )
+                                        } else {
+                                            toast?.show(
+                                                if (isBn) "এই ডিভাইসে বায়োমেট্রিক প্রস্তুত নয়" else "Biometrics unavailable on this device",
+                                                isError = true
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultMint),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, VaultMint.copy(alpha = 0.38f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("welcome_biometric_login")
+                                ) {
+                                    Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isBn) "বায়োমেট্রিক আনলক" else "Biometric Unlock",
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("admin_password_input")
-                        )
-                        if (adminAuthState is AdminAuthState.Denied) {
-                            Text(
-                                text = (adminAuthState as AdminAuthState.Denied).message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ExpenseRed
-                            )
-                        } else if (adminAuthState is AdminAuthState.NotConfigured) {
-                            Text(
-                                text = if (isBn) "সুপাবেস কনফিগার করা নেই।" else "Supabase backend is not configured.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ExpenseRed
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                adminViewModel.signIn(adminEmail, adminPassword) {
-                                    adminPassword = ""
-                                    toast?.show(if (isBn) "অ্যাডমিন যাচাই সম্পন্ন" else "Admin verified")
-                                    onAdminAuthorized()
-                                }
-                            },
-                            enabled = !adminLoading && adminEmail.isNotBlank() && adminPassword.length >= 6,
-                            colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .testTag("admin_login_submit"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            if (adminLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text(if (isBn) "অ্যাডমিন হিসেবে সাইন ইন" else "Verify & Sign In as Admin")
                         }
                     }
                 }
             }
-        }
 
-        // Biometric Login (only when enabled in Settings)
-        if (isBiometricEnabled) {
-            item {
-                Button(
-                    onClick = {
-                        val activity = context as? FragmentActivity
-                        val capability = BiometricAuthManager.checkCapability(context)
-                        if (activity != null && capability == BiometricCapability.AVAILABLE) {
-                            BiometricAuthManager.showBiometricPrompt(
-                                activity = activity,
-                                title = Strings.biometricPromptTitle(language),
-                                subtitle = if (isBn) "My Finance-এ প্রবেশ করতে যাচাই করুন" else "Verify identity to enter My Finance",
-                                negativeButtonText = Strings.cancel(language),
-                                onSuccess = {
-                                    toast?.show(if (isBn) "বায়োমেট্রিক লগইন সফল" else "Biometric login successful")
-                                    onContinuePersonal()
-                                },
-                                onError = { _, err ->
-                                    toast?.show(err.toString(), isError = true)
-                                }
-                            )
-                        } else {
-                            toast?.show(
-                                if (isBn) "এই ডিভাইসে বায়োমেট্রিক প্রস্তুত নয়" else "Biometrics unavailable on this device",
-                                isError = true
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("welcome_biometric_login"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isBn) "বায়োমেট্রিক লগইন" else "Biometric Login")
-                }
-            }
-        }
-
-        // Subtle Quick Theme Preview Swatches
-        if (themeManager != null) {
-            item {
-                val activeTheme = LocalDynamicTheme.current
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isBn) "থিম:" else "Theme:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    ThemeAccent.entries.forEach { accent ->
-                        val selected = activeTheme.config.accent == accent
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .minimumInteractiveComponentSize()
-                                .size(if (selected) 24.dp else 18.dp)
-                                .clip(CircleShape)
-                                .background(accent.brightLight)
-                                .clickable {
-                                    themeManager.setQuickWelcomeAccent(accent)
-                                    toast?.show(
-                                        if (isBn) "থিম: ${accent.labelEn}" else "Accent: ${accent.labelEn}"
-                                    )
-                                }
-                                .testTag("welcome_theme_swatch_${accent.id}")
-                        )
-                    }
-                }
-            }
-        }
-
-        // Quiet Offline Personal Mode link (local-only, no family creation or admin access)
-        item {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
+            // Quiet Footer (NO theme swatches; only subtle security note + offline preview when unconfigured)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp)
+                    .padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TextButton(
-                    onClick = onContinuePersonal,
-                    modifier = Modifier.testTag("welcome_continue_personal")
-                ) {
-                    Text(
-                        text = if (isBn) {
-                            "অফলাইন ব্যক্তিগত মোডে চালিয়ে যান (শুধুমাত্র লোকাল)"
-                        } else {
-                            "Continue Offline (Local Personal Data Only)"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Text(
+                    text = if (isBn) {
+                        "পরিবার তৈরি (শুধুমাত্র অ্যাডমিন) ও যোগদান লগইনের পর পাওয়া যাবে"
+                    } else {
+                        "Admin family creation & invite joining are inside after login"
+                    },
+                    fontSize = 11.sp,
+                    color = VaultTextMuted.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center
+                )
+                if (!isBackendConfigured) {
+                    TextButton(
+                        onClick = onContinueOfflinePreview,
+                        modifier = Modifier.testTag("welcome_continue_offline_preview")
+                    ) {
+                        Text(
+                            text = if (isBn) {
+                                "অফলাইন লোকাল প্রিভিউ (ব্যাকএন্ড কনফিগার নেই)"
+                            } else {
+                                "Offline Local Preview (Backend Not Configured)"
+                            },
+                            fontSize = 11.sp,
+                            color = VaultMint.copy(alpha = 0.85f)
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AccessBadgePill(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    ) {
-        Text(
-            text = text,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
     }
 }
