@@ -103,6 +103,7 @@ import com.example.ui.screens.LoansScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.UserAvatarCircle
 import com.example.ui.theme.AppIconBrandingManager
@@ -112,7 +113,10 @@ import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LocalAppIconBranding
 import com.example.util.AppLanguage
 import com.example.util.AutoSyncManager
+import com.example.util.BackgroundGraceTracker
 import com.example.util.BiometricAuthManager
+import com.example.util.LaunchDestination
+import com.example.util.LaunchFlowController
 import com.example.util.UserProfileManager
 import com.example.util.UserProfileStore
 import com.example.util.UserRoleBadge
@@ -187,7 +191,7 @@ class MainActivity : FragmentActivity() {
                         )
                         SuccessToastHost(
                             controller = toastController,
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            modifier = Modifier.align(Alignment.TopCenter)
                         )
                     }
                 }
@@ -224,13 +228,15 @@ fun MainApp(
     var showSetBudgetDialog by remember { mutableStateOf(false) }
     var showAddGoalDialog by remember { mutableStateOf(false) }
 
-    // Biometric Security states
+    // Biometric Security & Splash Launch State Machine
     val context = LocalContext.current
+    var showSplash by remember { mutableStateOf(true) }
+    val graceTracker = remember { BackgroundGraceTracker() }
     var isBiometricEnabled by remember {
         mutableStateOf(BiometricAuthManager.isBiometricSecurityEnabled(context))
     }
     var isAppLocked by remember {
-        mutableStateOf(BiometricAuthManager.isAppLockConfigured(context))
+        mutableStateOf(false)
     }
     var showSecurityDialog by remember { mutableStateOf(false) }
     var showBackupRestoreDialog by remember { mutableStateOf(false) }
@@ -239,14 +245,18 @@ fun MainApp(
         mutableStateOf(AutoSyncManager.isNotificationListenerEnabled(context))
     }
 
-    // Auto-lock when backgrounded & refresh Notification Listener status on resume
+    // Track background time and re-lock only after ~30s grace period
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, isBiometricEnabled) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && BiometricAuthManager.isAppLockConfigured(context)) {
-                isAppLocked = true
+            if (event == Lifecycle.Event.ON_STOP) {
+                graceTracker.onBackgrounded()
             } else if (event == Lifecycle.Event.ON_RESUME) {
                 isListenerGranted = AutoSyncManager.isNotificationListenerEnabled(context)
+                val lockConfigured = BiometricAuthManager.isAppLockConfigured(context)
+                if (!showSplash && graceTracker.shouldRelockOnResume(isLockConfigured = lockConfigured)) {
+                    isAppLocked = true
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -306,10 +316,51 @@ fun MainApp(
 
     val isPortalScreen = currentScreen == AppScreen.WELCOME || currentScreen == AppScreen.ADMIN_CONSOLE
 
-    if (isAppLocked) {
+    if (showSplash) {
+        SplashScreen(
+            language = language,
+            onFinished = {
+                val hasValidSession = authState is AuthUiState.SignedIn ||
+                    adminAuthState is AdminAuthState.Authorized
+                val lockConfigured = BiometricAuthManager.isAppLockConfigured(context)
+                when (LaunchFlowController.resolveDestination(hasValidSession, lockConfigured)) {
+                    LaunchDestination.BIOMETRIC_LOCK -> {
+                        isAppLocked = true
+                        currentScreen = if (adminAuthState is AdminAuthState.Authorized) {
+                            AppScreen.ADMIN_CONSOLE
+                        } else {
+                            AppScreen.DASHBOARD
+                        }
+                    }
+                    LaunchDestination.DASHBOARD -> {
+                        isAppLocked = false
+                        currentScreen = if (adminAuthState is AdminAuthState.Authorized) {
+                            AppScreen.ADMIN_CONSOLE
+                        } else {
+                            AppScreen.DASHBOARD
+                        }
+                    }
+                    LaunchDestination.LOGIN -> {
+                        // Offline-first personal mode: if app lock is configured, gate immediately
+                        isAppLocked = lockConfigured
+                        currentScreen = AppScreen.WELCOME
+                    }
+                }
+                showSplash = false
+            }
+        )
+    } else if (isAppLocked) {
         BiometricLockScreen(
             language = language,
-            onUnlocked = { isAppLocked = false }
+            onUnlocked = {
+                graceTracker.reset()
+                isAppLocked = false
+            },
+            onLogout = {
+                graceTracker.reset()
+                isAppLocked = false
+                handleLogout()
+            }
         )
     } else {
         // BackHandler: keep navigation predictable across Welcome, Admin Console, Settings sub-screens, and tabs
@@ -731,7 +782,10 @@ fun MainApp(
                     categoryId = categoryId,
                     date = date,
                     note = note,
-                    onResult = onResult
+                    onResult = { res ->
+                        if (res is com.example.data.repository.TransactionOperationResult.Success) toast?.showSaved(isBn)
+                        onResult(res)
+                    }
                 )
             }
         )
@@ -757,7 +811,10 @@ fun MainApp(
                         date = date,
                         note = note
                     ),
-                    onResult = onResult
+                    onResult = { res ->
+                        if (res is com.example.data.repository.TransactionOperationResult.Success) toast?.showSaved(isBn)
+                        onResult(res)
+                    }
                 )
             }
         )
@@ -777,7 +834,10 @@ fun MainApp(
                     amount = amount,
                     date = date,
                     note = note,
-                    onResult = onResult
+                    onResult = { res ->
+                        if (res is com.example.data.repository.TransactionOperationResult.Success) toast?.showSaved(isBn)
+                        onResult(res)
+                    }
                 )
             }
         )
@@ -822,7 +882,10 @@ fun MainApp(
                     date = date,
                     dueDate = null,
                     note = note,
-                    onResult = onResult
+                    onResult = { res ->
+                        if (res is com.example.data.repository.TransactionOperationResult.Success) toast?.showSaved(isBn)
+                        onResult(res)
+                    }
                 )
             }
         )
@@ -843,7 +906,10 @@ fun MainApp(
                     accountId = accountId,
                     date = date,
                     note = note,
-                    onResult = onResult
+                    onResult = { res ->
+                        if (res is com.example.data.repository.TransactionOperationResult.Success) toast?.showSaved(isBn)
+                        onResult(res)
+                    }
                 )
             }
         )
@@ -951,6 +1017,7 @@ fun MainApp(
                     monthYear = viewModel.currentMonthYear,
                     amount = amount
                 )
+                toast?.showSaved(isBn)
             }
         )
     }
@@ -966,6 +1033,7 @@ fun MainApp(
                     nameBn = nameBn,
                     targetAmount = target
                 )
+                toast?.showSaved(isBn)
             }
         )
     }

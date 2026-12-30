@@ -27,12 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import com.example.ui.components.BrandLogoView
+import com.example.ui.theme.ExpenseRed
 import com.example.util.AppLanguage
 import com.example.util.BiometricAuthManager
 import com.example.util.BiometricCapability
@@ -74,6 +76,7 @@ import com.example.util.Strings
 fun BiometricLockScreen(
     language: AppLanguage,
     onUnlocked: () -> Unit,
+    onLogout: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -81,6 +84,7 @@ fun BiometricLockScreen(
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showBackupPinDialog by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
 
@@ -159,16 +163,14 @@ fun BiometricLockScreen(
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
+                    BrandLogoView(
+                        size = 20.dp,
+                        cornerRadius = 6.dp
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = Strings.appName(language),
                         style = MaterialTheme.typography.labelSmall,
@@ -347,7 +349,39 @@ fun BiometricLockScreen(
                     )
                 }
             }
+            // Optional Logout button so locked users can switch accounts safely
+            if (onLogout != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                TextButton(
+                    onClick = { showLogoutDialog = true },
+                    modifier = Modifier.testTag("lock_screen_logout_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = null,
+                        tint = ExpenseRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isBn) "লগআউট করুন" else "Log Out",
+                        color = ExpenseRed,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
+    }
+
+    if (showLogoutDialog && onLogout != null) {
+        LogoutConfirmDialog(
+            isBn = isBn,
+            onConfirm = {
+                showLogoutDialog = false
+                onLogout()
+            },
+            onDismiss = { showLogoutDialog = false }
+        )
     }
 
     // Backup PIN Dialog

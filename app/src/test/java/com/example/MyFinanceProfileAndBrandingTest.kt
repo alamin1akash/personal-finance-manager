@@ -134,4 +134,41 @@ class MyFinanceProfileAndBrandingTest {
         assertEquals(AppIconPreset.EMERALD_DEFAULT, reloaded.config.value.preset)
         assertNull(reloaded.config.value.customLogoPath)
     }
+
+    @Test
+    fun launchStateMachineRoutesSessionAndBiometricsCorrectly() {
+        assertEquals(
+            com.example.util.LaunchDestination.LOGIN,
+            com.example.util.LaunchFlowController.resolveDestination(hasValidSession = false, biometricEnabled = false)
+        )
+        assertEquals(
+            com.example.util.LaunchDestination.LOGIN,
+            com.example.util.LaunchFlowController.resolveDestination(hasValidSession = false, biometricEnabled = true)
+        )
+        assertEquals(
+            com.example.util.LaunchDestination.DASHBOARD,
+            com.example.util.LaunchFlowController.resolveDestination(hasValidSession = true, biometricEnabled = false)
+        )
+        assertEquals(
+            com.example.util.LaunchDestination.BIOMETRIC_LOCK,
+            com.example.util.LaunchFlowController.resolveDestination(hasValidSession = true, biometricEnabled = true)
+        )
+    }
+
+    @Test
+    fun backgroundGraceTrackerRelocksOnlyAfterGracePeriod() {
+        val tracker = com.example.util.BackgroundGraceTracker(gracePeriodMs = 30_000L)
+
+        // Resume within 30s grace period does NOT relock
+        tracker.onBackgrounded(nowMs = 100_000L)
+        assertEquals(false, tracker.shouldRelockOnResume(nowMs = 120_000L, isLockConfigured = true))
+
+        // Resume after >= 30s DOES relock
+        tracker.onBackgrounded(nowMs = 200_000L)
+        assertEquals(true, tracker.shouldRelockOnResume(nowMs = 231_000L, isLockConfigured = true))
+
+        // Never relocks when app lock is disabled
+        tracker.onBackgrounded(nowMs = 300_000L)
+        assertEquals(false, tracker.shouldRelockOnResume(nowMs = 400_000L, isLockConfigured = false))
+    }
 }
