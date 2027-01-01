@@ -2,12 +2,20 @@ package com.example.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
 data class AppReleaseInfo(
@@ -18,7 +26,8 @@ data class AppReleaseInfo(
     val releasePageUrl: String,
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    val isRequiredUpdate: Boolean = false
 )
 
 sealed class UpdateCheckResult {
@@ -27,21 +36,59 @@ sealed class UpdateCheckResult {
     data class Error(val message: String) : UpdateCheckResult()
 }
 
+sealed class ApkDownloadResult {
+    data class Success(val apkFile: File) : ApkDownloadResult()
+    data class Cancelled(val message: String = "Download cancelled.") : ApkDownloadResult()
+    data class Error(val message: String) : ApkDownloadResult()
+}
+
+sealed class ApkInstallLaunchResult {
+    data object Launched : ApkInstallLaunchResult()
+    data object NeedsUnknownSourcesPermission : ApkInstallLaunchResult()
+    data class Error(val message: String) : ApkInstallLaunchResult()
+}
+
 /**
- * Checks GitHub Releases API (`releases/latest`) for newer My Finance APK builds.
- * Uses only HTTPS + standard ACTION_VIEW download/release handoff (no DCL, no restricted permissions).
+ * Checks GitHub Releases API (`releases/latest`) for newer My Finance APK builds
+ * and handles secure HTTPS in-app APK download + Android PackageInstaller handoff.
  */
 object AppUpdateChecker {
     const val DEFAULT_GITHUB_REPO = "alamin1akash/personal-finance-manager"
     private const val PREFS_NAME = "my_finance_update_prefs"
     private const val KEY_GITHUB_REPO = "github_releases_repo"
     private const val KEY_LAST_CHECKED_AT = "last_checked_at"
+    private const val UPDATES_SUBDIR = "updates"
+    private const val UPDATE_APK_FILENAME = "my-finance-update.apk"
 
-    private val client by lazy {
+    private val apiClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .build()
+    }
+
+    private val downloadClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    fun getInstalledVersionName(context: Context, fallbackVersion: String): String {
+        return try {
+            val pm = context.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, 0)
+            }
+            info.versionName?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackVersion
+        } catch (_: Exception) {
+            fallbackVersion
+        }
     }
 
     fun getConfiguredRepo(context: Context, buildConfigRepo: String = ""): String {
@@ -69,7 +116,7 @@ object AppUpdateChecker {
     }
 
     fun normalizeRepoSlug(raw: String): String {
-        var s = raw.trim()
+        val s = raw.trim()
             .removePrefix("https://github.com/")
             .removePrefix("http://github.com/")
             .removePrefix("github.com/")
@@ -82,6 +129,23 @@ object AppUpdateChecker {
     fun isValidRepoSlug(slug: String): Boolean {
         val regex = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
         return regex.matches(slug.trim())
+    }
+
+    fun isAllowedApkUrl(url: String): Boolean {
+        val parsed = try {
+            java.net.URI(url.trim())
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = parsed.scheme?.lowercase() ?: return false
+        val host = parsed.host?.lowercase() ?: return false
+        val path = parsed.path?.lowercase() ?: ""
+        if (scheme != "https") return false
+        val allowedHost = host == "github.com" ||
+            host.endsWith(".github.com") ||
+            host == "objects.githubusercontent.com" ||
+            host.endsWith(".githubusercontent.com")
+        return allowedHost && path.contains(".apk")
     }
 
     /**
@@ -109,6 +173,60 @@ object AppUpdateChecker {
             .mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
     }
 
+    fun isReleaseMarkedRequired(releaseNotes: String, releaseTitle: String): Boolean {
+        val combined = "$releaseTitle\n$releaseNotes".uppercase(java.util.Locale.US)
+        return combined.contains("[REQUIRED]") ||
+            combined.contains("[FORCE]") ||
+            combined.contains("[MANDATORY]")
+    }
+
+    /**
+     * Extracts ONLY crisp headline bullet items for the "What's New" section,
+     * stripping GitHub auto-generated headers, Full Changelog links, PR URLs,
+     * contributor @mentions, and required/force metadata tags.
+     */
+    fun extractWhatsNewHeadlines(rawNotes: String, maxItems: Int = 8): List<String> {
+        if (rawNotes.isBlank()) return emptyList()
+        val results = mutableListOf<String>()
+        for (rawLine in rawNotes.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) continue
+            val lower = trimmed.lowercase(java.util.Locale.US)
+            // Skip GitHub section headers, full changelog links, new contributors boilerplate, and horizontal rules
+            if (lower.startsWith("## ") || lower.startsWith("# ") ||
+                lower.startsWith("### ") ||
+                lower.contains("full changelog") ||
+                lower.startsWith("new contributors") ||
+                lower.contains("made their first contribution") ||
+                trimmed.startsWith("---") || trimmed.startsWith("***")
+            ) continue
+
+            // Remove leading markdown bullets/numbering and bracketed control tags
+            var line = trimmed
+                .replace(Regex("^[-*•+]\\s+"), "")
+                .replace(Regex("^\\d+[.)]\\s+"), "")
+                .replace(Regex("\\[(REQUIRED|FORCE|MANDATORY)]", RegexOption.IGNORE_CASE), "")
+                // Strip GitHub PR suffix: " by @user in https://github.com/.../pull/12"
+                .replace(Regex("\\s+by\\s+@[A-Za-z0-9-]+\\s+in\\s+https?://\\S+", RegexOption.IGNORE_CASE), "")
+                // Strip bare trailing URLs and markdown bold/code ticks
+                .replace(Regex("\\s+in\\s+https?://\\S+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("https?://\\S+"), "")
+                .replace("**", "")
+                .replace("__", "")
+                .replace("`", "")
+                .trim()
+                .trimEnd('.', ':', ';', '-')
+                .trim()
+
+            if (line.length < 3) continue
+            if (results.none { it.equals(line, ignoreCase = true) }) {
+                results.add(line)
+            }
+            if (results.size >= maxItems) break
+        }
+        return results
+    }
+
     fun parseReleaseJson(jsonBody: String, currentVersion: String): AppReleaseInfo {
         val obj = JSONObject(jsonBody)
         val tagName = obj.optString("tag_name", "").trim()
@@ -134,6 +252,7 @@ object AppUpdateChecker {
         }
 
         val isNewer = versionName.isNotBlank() && compareVersions(versionName, currentVersion) > 0
+        val isRequired = isNewer && isReleaseMarkedRequired(releaseNotes, releaseTitle)
         return AppReleaseInfo(
             tagName = tagName,
             versionName = versionName,
@@ -142,7 +261,8 @@ object AppUpdateChecker {
             releasePageUrl = releasePageUrl,
             apkDownloadUrl = apkUrl,
             apkSizeBytes = apkSize,
-            isUpdateAvailable = isNewer
+            isUpdateAvailable = isNewer,
+            isRequiredUpdate = isRequired
         )
     }
 
@@ -166,7 +286,7 @@ object AppUpdateChecker {
                 .get()
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            apiClient.newCall(request).execute().use { response ->
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .putLong(KEY_LAST_CHECKED_AT, System.currentTimeMillis())
@@ -187,9 +307,162 @@ object AppUpdateChecker {
         }
     }
 
-    fun openDownloadOrRelease(context: Context, info: AppReleaseInfo): Boolean {
-        val url = info.apkDownloadUrl?.takeIf { it.startsWith("https://") }
-            ?: info.releasePageUrl.takeIf { it.startsWith("https://") }
+    fun getUpdateApkFile(context: Context): File {
+        val dir = File(context.cacheDir, UPDATES_SUBDIR)
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, UPDATE_APK_FILENAME)
+    }
+
+    fun clearCachedUpdateApk(context: Context) {
+        val dir = File(context.cacheDir, UPDATES_SUBDIR)
+        if (dir.exists()) {
+            dir.listFiles()?.forEach { runCatching { it.delete() } }
+        }
+    }
+
+    suspend fun downloadApkInApp(
+        context: Context,
+        downloadUrl: String,
+        expectedSizeBytes: Long = 0L,
+        onProgress: (progress: Float?, downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): ApkDownloadResult = withContext(Dispatchers.IO) {
+        if (!isAllowedApkUrl(downloadUrl)) {
+            return@withContext ApkDownloadResult.Error("Invalid or insecure APK download URL.")
+        }
+        val targetFile = getUpdateApkFile(context)
+        val tempFile = File(targetFile.parentFile, "$UPDATE_APK_FILENAME.part")
+        if (tempFile.exists()) tempFile.delete()
+        if (targetFile.exists()) targetFile.delete()
+
+        try {
+            val request = Request.Builder()
+                .url(downloadUrl)
+                .header("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+                .header("User-Agent", "MyFinance-Android-App")
+                .get()
+                .build()
+
+            downloadClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext ApkDownloadResult.Error("Download failed (HTTP ${response.code}).")
+                }
+                val body = response.body
+                    ?: return@withContext ApkDownloadResult.Error("Empty download response.")
+
+                val reportedTotal = body.contentLength()
+                val totalBytes = when {
+                    reportedTotal > 0L -> reportedTotal
+                    expectedSizeBytes > 0L -> expectedSizeBytes
+                    else -> -1L
+                }
+
+                var downloaded = 0L
+                val buffer = ByteArray(16 * 1024)
+                var lastReportTime = 0L
+
+                body.byteStream().use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        while (true) {
+                            if (!currentCoroutineContext().isActive) {
+                                tempFile.delete()
+                                return@withContext ApkDownloadResult.Cancelled()
+                            }
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportTime >= 100L || (totalBytes > 0L && downloaded >= totalBytes)) {
+                                lastReportTime = now
+                                val fraction = if (totalBytes > 0L) {
+                                    (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                } else null
+                                onProgress(fraction, downloaded, totalBytes)
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+
+                if (downloaded <= 0L) {
+                    tempFile.delete()
+                    return@withContext ApkDownloadResult.Error("Downloaded APK file is empty.")
+                }
+                if (reportedTotal > 0L && downloaded != reportedTotal) {
+                    tempFile.delete()
+                    return@withContext ApkDownloadResult.Error("Download incomplete. Please retry.")
+                }
+                if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    tempFile.delete()
+                }
+                onProgress(1f, downloaded, if (totalBytes > 0L) totalBytes else downloaded)
+                ApkDownloadResult.Success(targetFile)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            tempFile.delete()
+            ApkDownloadResult.Cancelled()
+        } catch (e: Exception) {
+            tempFile.delete()
+            ApkDownloadResult.Error(e.localizedMessage ?: "Failed to download APK.")
+        }
+    }
+
+    fun canInstallPackages(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallUnknownAppsSettings(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            true
+        }
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): ApkInstallLaunchResult {
+        if (!apkFile.exists() || apkFile.length() <= 0L) {
+            return ApkInstallLaunchResult.Error("Update file is missing. Please download again.")
+        }
+        if (!canInstallPackages(context)) {
+            return ApkInstallLaunchResult.NeedsUnknownSourcesPermission
+        }
+        return try {
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(installIntent)
+            ApkInstallLaunchResult.Launched
+        } catch (e: Exception) {
+            ApkInstallLaunchResult.Error(e.localizedMessage ?: "Could not start package installer.")
+        }
+    }
+
+    fun openReleasePageFallback(context: Context, info: AppReleaseInfo): Boolean {
+        val url = info.releasePageUrl.takeIf { it.startsWith("https://") }
             ?: return false
         return try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

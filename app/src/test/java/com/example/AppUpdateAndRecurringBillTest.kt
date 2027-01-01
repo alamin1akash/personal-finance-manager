@@ -63,6 +63,83 @@ class AppUpdateAndRecurringBillTest {
             info.apkDownloadUrl
         )
         assertEquals("12.0 MB", AppUpdateChecker.formatFileSize(info.apkSizeBytes))
+        assertFalse(info.isRequiredUpdate)
+
+        val sameVersionInfo = AppUpdateChecker.parseReleaseJson(json, "1.3.0")
+        assertFalse(sameVersionInfo.isUpdateAvailable)
+        assertFalse(sameVersionInfo.isRequiredUpdate)
+    }
+
+    @Test
+    fun isAllowedApkUrl_enforcesHttpsGithubHostAndApkPath() {
+        assertTrue(
+            AppUpdateChecker.isAllowedApkUrl(
+                "https://github.com/alamin1akash/personal-finance-manager/releases/download/v1.3.0/app-debug.apk"
+            )
+        )
+        assertTrue(
+            AppUpdateChecker.isAllowedApkUrl(
+                "https://objects.githubusercontent.com/github-production-release-asset/12345/app.apk?sig=abc"
+            )
+        )
+        assertFalse(
+            AppUpdateChecker.isAllowedApkUrl(
+                "http://github.com/alamin1akash/personal-finance-manager/releases/download/v1.3.0/app-debug.apk"
+            )
+        )
+        assertFalse(
+            AppUpdateChecker.isAllowedApkUrl(
+                "https://evil.example.com/app-debug.apk"
+            )
+        )
+        assertFalse(
+            AppUpdateChecker.isAllowedApkUrl(
+                "https://github.com/alamin1akash/personal-finance-manager/releases/tag/v1.3.0"
+            )
+        )
+    }
+
+    @Test
+    fun isReleaseMarkedRequired_detectsForceTags() {
+        val json = """
+            {
+              "tag_name": "v2.0.0",
+              "name": "Critical Security Release [REQUIRED]",
+              "body": "Important database sync upgrade",
+              "html_url": "https://github.com/user/repo/releases/tag/v2.0.0",
+              "assets": []
+            }
+        """.trimIndent()
+        val info = AppUpdateChecker.parseReleaseJson(json, "1.0")
+        assertTrue(info.isUpdateAvailable)
+        assertTrue(info.isRequiredUpdate)
+        assertTrue(AppUpdateChecker.isReleaseMarkedRequired("[FORCE] Please update", "v1.4.0"))
+        assertFalse(AppUpdateChecker.isReleaseMarkedRequired("Bug fixes and polish", "v1.4.0"))
+    }
+
+    @Test
+    fun extractWhatsNewHeadlines_returnsOnlyCleanHeadlines() {
+        val raw = """
+            ## What's Changed
+            * Added in-app APK updater by @alamin in https://github.com/user/repo/pull/12
+            - **Login keyboard scroll fix** [REQUIRED]
+            1. Renamed Other wallet category to Crypto
+            
+            ## New Contributors
+            * @someone made their first contribution in https://github.com/user/repo/pull/13
+            
+            **Full Changelog**: https://github.com/user/repo/compare/v1.0...v1.1
+        """.trimIndent()
+
+        val items = AppUpdateChecker.extractWhatsNewHeadlines(raw)
+        assertEquals(
+            listOf(
+                "Added in-app APK updater",
+                "Login keyboard scroll fix",
+                "Renamed Other wallet category to Crypto"
+            ),
+            items
+        )
     }
 
     @Test

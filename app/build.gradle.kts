@@ -16,8 +16,14 @@ android {
     applicationId = "com.aistudio.financemanager.ptxrvq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    val resolvedVersionCode = (project.findProperty("appVersionCode") as? String)?.trim()?.toIntOrNull()
+      ?: System.getenv("APP_VERSION_CODE")?.trim()?.toIntOrNull()
+      ?: 1
+    val resolvedVersionName = (project.findProperty("appVersionName") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+      ?: System.getenv("APP_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
+      ?: "1.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     val envRepo = System.getenv("GITHUB_RELEASES_REPO")?.trim().orEmpty()
     val dotEnvRepo = if (envRepo.isNotEmpty()) {

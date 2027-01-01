@@ -10,27 +10,35 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -58,7 +66,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +90,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -124,6 +139,7 @@ private val SignatureScriptFont = FontFamily(
  *   no Family Owner tab, no Join Existing Family, and no self-service Create Account).
  * - Automatically routes to the user's dashboard based on server-verified role after sign-in.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WelcomeAccessScreen(
     adminViewModel: AdminViewModel,
@@ -150,6 +166,12 @@ fun WelcomeAccessScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var contentVisible by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val focusManager = LocalFocusManager.current
+    val coroutineScope = rememberCoroutineScope()
+    val emailBringIntoView = remember { BringIntoViewRequester() }
+    val passwordBringIntoView = remember { BringIntoViewRequester() }
+    val submitBringIntoView = remember { BringIntoViewRequester() }
 
     LaunchedEffect(Unit) {
         contentVisible = true
@@ -250,15 +272,23 @@ fun WelcomeAccessScreen(
             )
         }
 
-        // Non-scrolling fixed-viewport foreground layout (keyboard-safe + tablet-centered)
-        Column(
+        // Keyboard-safe scrollable viewport: stays vertically balanced when closed,
+        // and scrolls smoothly with full-size input fields when soft keyboard opens.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
+            val minViewportHeight = maxHeight
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .heightIn(min = minViewportHeight)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
             // Top Minimal Utility Bar
             Row(
                 modifier = Modifier
@@ -342,7 +372,8 @@ fun WelcomeAccessScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 440.dp),
+                    .widthIn(max = 440.dp)
+                    .padding(vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 AnimatedVisibility(
@@ -537,12 +568,27 @@ fun WelcomeAccessScreen(
                                 leadingIcon = {
                                     Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(19.dp))
                                 },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = fieldColors,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .bringIntoViewRequester(emailBringIntoView)
+                                    .onFocusEvent { state ->
+                                        if (state.isFocused) {
+                                            coroutineScope.launch {
+                                                delay(180)
+                                                emailBringIntoView.bringIntoView()
+                                            }
+                                        }
+                                    }
                                     .testTag("login_email_input")
                             )
 
@@ -556,7 +602,22 @@ fun WelcomeAccessScreen(
                                 leadingIcon = {
                                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(19.dp))
                                 },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (!isLoading && isBackendConfigured && email.isNotBlank() && password.length >= 6) {
+                                            adminViewModel.signInUnified(email, password) { session, roleInfo ->
+                                                password = ""
+                                                toast?.show(if (isBn) "সফলভাবে লগইন হয়েছে" else "Signed in successfully")
+                                                onRoleSignedIn(session, roleInfo)
+                                            }
+                                        }
+                                    }
+                                ),
                                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -571,6 +632,15 @@ fun WelcomeAccessScreen(
                                 colors = fieldColors,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .bringIntoViewRequester(passwordBringIntoView)
+                                    .onFocusEvent { state ->
+                                        if (state.isFocused) {
+                                            coroutineScope.launch {
+                                                delay(180)
+                                                submitBringIntoView.bringIntoView()
+                                            }
+                                        }
+                                    }
                                     .testTag("login_password_input")
                             )
 
@@ -619,6 +689,7 @@ fun WelcomeAccessScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(50.dp)
+                                    .bringIntoViewRequester(submitBringIntoView)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
                                         if (canSubmit) {
@@ -791,27 +862,24 @@ fun WelcomeAccessScreen(
                                 path = leadInPath,
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        VaultTextPrimary.copy(alpha = 0.82f),
+                                        VaultTextPrimary.copy(alpha = 0.85f),
                                         VaultLoveRed
                                     ),
                                     start = Offset(-1.dp.toPx(), h * 0.90f),
                                     end = Offset(w * 0.26f, h * 0.56f)
                                 ),
                                 style = Stroke(
-                                    width = 1.15.dp.toPx(),
+                                    width = 1.25.dp.toPx(),
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round
                                 )
                             )
-                            drawPath(
-                                path = heartPath,
-                                color = VaultLoveRed.copy(alpha = 0.92f)
-                            )
+                            // Crisp red outline heart with zero fill
                             drawPath(
                                 path = heartPath,
                                 color = VaultLoveRed,
                                 style = Stroke(
-                                    width = 1.1.dp.toPx(),
+                                    width = 1.4.dp.toPx(),
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round
                                 )
@@ -837,6 +905,7 @@ fun WelcomeAccessScreen(
                     color = VaultTextPrimary.copy(alpha = 0.90f),
                     maxLines = 1
                 )
+            }
             }
         }
     }

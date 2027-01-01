@@ -140,11 +140,35 @@ jobs:
       - name: Run Unit Tests & Build Debug APK
         run: |
           chmod +x "$APP_DIR/gradlew"
+          RELEASE_TAG=""
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
+            RELEASE_TAG="${{ inputs.release_tag }}"
+          fi
+          VERSION_FLAGS=""
+          if [ -n "$RELEASE_TAG" ]; then
+            APP_VER_NAME="${RELEASE_TAG#v}"
+            APP_VER_NAME="${APP_VER_NAME#V}"
+            CLEAN_NUM=$(echo "$APP_VER_NAME" | sed -E 's/[^0-9.].*$//')
+            MAJ=$(echo "$CLEAN_NUM" | cut -d. -f1)
+            MIN=$(echo "$CLEAN_NUM" | cut -d. -f2)
+            PAT=$(echo "$CLEAN_NUM" | cut -d. -f3)
+            MAJ=${MAJ:-0}; MIN=${MIN:-0}; PAT=${PAT:-0}
+            if [[ "$MAJ" =~ ^[0-9]+$ ]] && [[ "$MIN" =~ ^[0-9]+$ ]] && [[ "$PAT" =~ ^[0-9]+$ ]]; then
+              APP_VER_CODE=$(( MAJ * 10000 + MIN * 100 + PAT ))
+              if [ "$APP_VER_CODE" -le 0 ]; then APP_VER_CODE="${GITHUB_RUN_NUMBER:-1}"; fi
+            else
+              APP_VER_CODE="${GITHUB_RUN_NUMBER:-1}"
+            fi
+            VERSION_FLAGS="-PappVersionName=$APP_VER_NAME -PappVersionCode=$APP_VER_CODE"
+            echo "Building APK with versionName=$APP_VER_NAME versionCode=$APP_VER_CODE"
+          fi
           ROBO_FLAGS="-Drobolectric.offline=true -Drobolectric.dependency.dir=$ROBO_DIR"
           if [ -f "$APP_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
-            (cd "$APP_DIR" && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS)
+            (cd "$APP_DIR" && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
           else
-            (cd "$APP_DIR" && gradle :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS)
+            (cd "$APP_DIR" && gradle :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
           fi
           mkdir -p apk_out
           find "$APP_DIR" -path "*/outputs/apk/debug/*.apk" -exec cp {} apk_out/ \;

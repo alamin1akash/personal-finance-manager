@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
@@ -67,7 +66,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
-import com.example.ui.components.BrandLogoView
 import com.example.ui.components.LocalSuccessToast
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
@@ -453,64 +451,26 @@ fun SettingsScreen(
             }
         }
 
-        // 6. About & Updates
+        // 6. App Updates (About My Finance section removed per user request)
         item {
             SettingsSectionCard(
-                title = Strings.aboutApp(language),
-                icon = Icons.Default.Info
+                title = if (isBn) "অ্যাপ আপডেট" else "App Updates",
+                icon = Icons.Default.SystemUpdate
             ) {
                 val versionLabel = if (isBn) {
-                    "সংস্করণ ${CurrencyFormatter.toBengaliDigits(BuildConfig.VERSION_NAME)}"
+                    "v${CurrencyFormatter.toBengaliDigits(BuildConfig.VERSION_NAME)}"
                 } else {
-                    "Version ${BuildConfig.VERSION_NAME}"
+                    "v${BuildConfig.VERSION_NAME}"
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BrandLogoView(size = 38.dp, cornerRadius = 11.dp)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = Strings.appName(language),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = Strings.tagline(language),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = versionLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(top = 12.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                )
                 SettingsRowItem(
                     icon = Icons.Default.SystemUpdate,
                     iconTint = if (updateAvailable) IncomeGreen else MaterialTheme.colorScheme.primary,
                     title = if (isBn) "আপডেট চেক করুন" else "Check for Updates",
                     subtitle = if (updateAvailable) {
-                        if (isBn) "নতুন সংস্করণ ডাউনলোডের জন্য প্রস্তুত" else "A newer version is available"
+                        if (isBn) "নতুন সংস্করণ ইন-অ্যাপ ডাউনলোডের জন্য প্রস্তুত (বর্তমান: $versionLabel)"
+                        else "New version ready for in-app update (current: $versionLabel)"
                     } else {
-                        if (isBn) "নতুন আপডেট আছে কি না যাচাই করুন" else "Check if a newer version is available"
+                        if (isBn) "বর্তমান সংস্করণ: $versionLabel" else "Current version: $versionLabel"
                     },
                     badgeCount = if (updateAvailable) 1 else 0,
                     onClick = onOpenAppUpdates,

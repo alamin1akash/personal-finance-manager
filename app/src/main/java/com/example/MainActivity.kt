@@ -264,6 +264,7 @@ fun MainApp(
     var showAutoSyncDialog by remember { mutableStateOf(false) }
     var showAppUpdateDialog by remember { mutableStateOf(false) }
     var latestReleaseInfo by remember { mutableStateOf<AppReleaseInfo?>(null) }
+    var hasAutoPromptedUpdate by remember { mutableStateOf(false) }
     var isListenerGranted by remember {
         mutableStateOf(AutoSyncManager.isNotificationListenerEnabled(context))
     }
@@ -332,13 +333,18 @@ fun MainApp(
         }
         val configuredRepo = AppUpdateChecker.getConfiguredRepo(context, BuildConfig.GITHUB_RELEASES_REPO)
         if (configuredRepo.isNotBlank()) {
+            val installedVersion = AppUpdateChecker.getInstalledVersionName(context, BuildConfig.VERSION_NAME)
             val res = AppUpdateChecker.checkLatestRelease(
                 context = context,
-                currentVersion = BuildConfig.VERSION_NAME,
+                currentVersion = installedVersion,
                 buildConfigRepo = BuildConfig.GITHUB_RELEASES_REPO
             )
             if (res is UpdateCheckResult.Success) {
                 latestReleaseInfo = res.info
+                if (res.info.isUpdateAvailable && !hasAutoPromptedUpdate) {
+                    hasAutoPromptedUpdate = true
+                    showAppUpdateDialog = true
+                }
             }
         }
     }
