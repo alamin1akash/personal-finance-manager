@@ -217,14 +217,12 @@ object AppUpdateChecker {
     }
 
     val FIXED_WHATS_NEW_EN = listOf(
-        "In-app automatic update & restart to Home",
         "Wallet Send & Receive for Own Account, Others (UID) & Family",
         "Improved Bank wallet view & Settings Wallet Manager",
         "Security, login keyboard & performance improvements"
     )
 
     val FIXED_WHATS_NEW_BN = listOf(
-        "অ্যাপের ভেতরেই অটো আপডেট ও হোমে রিস্টার্ট সুবিধা",
         "ওয়ালেটে সেন্ড ও রিসিভ (নিজের, UID ও পরিবার)",
         "ব্যাংক ওয়ালেট ডিসপ্লে ও সেটিংস ওয়ালেট ম্যানেজার উন্নতি",
         "লগইন কিবোর্ড, নিরাপত্তা ও পারফরম্যান্স উন্নতি"
@@ -234,7 +232,8 @@ object AppUpdateChecker {
         "kotlin", "built-in", "builtin", "gradle", "ksp", "agp", "robolectric",
         "workflow", "github actions", "lint", "proguard", "manifest", "refactor",
         "chore", "ci/", "ci ", "merge pull", "merge branch", "unit test",
-        "dependency", "dependencies", "sdk ", "jvm", "compile"
+        "dependency", "dependencies", "sdk ", "jvm", "compile",
+        "restart to home", "automatic update"
     )
 
     /**
