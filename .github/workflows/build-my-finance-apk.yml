@@ -19,8 +19,13 @@ jobs:
 
       - name: Setup Gradle CLI
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
-      - name: Run Unit Tests & Build Debug APK
+      - name: Prepare debug signing keystore and optional .env
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" | head -n 1)
           if [ -z "$GRADLEW_PATH" ]; then
@@ -28,14 +33,46 @@ jobs:
             exit 1
           fi
           APP_DIR=$(dirname "$GRADLEW_PATH")
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+
+          # Restore debug.keystore from base64 if present, otherwise generate a fresh debug keystore
+          if [ ! -f "$APP_DIR/debug.keystore" ]; then
+            if [ -f "$APP_DIR/debug.keystore.base64" ]; then
+              echo "Decoding debug.keystore from debug.keystore.base64..."
+              tr -d '\r\n' < "$APP_DIR/debug.keystore.base64" | base64 -d > "$APP_DIR/debug.keystore"
+            else
+              echo "Generating temporary debug.keystore for CI debug APK..."
+              keytool -genkeypair -v \
+                -keystore "$APP_DIR/debug.keystore" \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+          # Populate .env only when GitHub Secrets are configured (never hardcode keys)
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            printf "SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n" "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > "$APP_DIR/.env"
+            echo "Configured .env from GitHub Secrets."
+          else
+            echo "Supabase secrets not set; building in offline-safe mode using .env.example."
+          fi
+
+      - name: Run Unit Tests & Build Debug APK
+        run: |
           chmod +x "$APP_DIR/gradlew"
           if [ -f "$APP_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
-            (cd "$APP_DIR" && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon)
+            (cd "$APP_DIR" && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false)
           else
-            (cd "$APP_DIR" && gradle :app:testDebugUnitTest assembleDebug --no-daemon)
+            (cd "$APP_DIR" && gradle :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false)
           fi
           mkdir -p apk_out
           find "$APP_DIR" -path "*/outputs/apk/debug/*.apk" -exec cp {} apk_out/ \;
+          ls -lh apk_out/
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
