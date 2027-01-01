@@ -29,7 +29,7 @@ class CloudSyncWorker(
 
         val sessionStore = SecureSessionStore(applicationContext)
         val authManager = PhoneAuthManager(sessionStore)
-        if (authManager.getCurrentSession() == null || !sessionStore.getLastSyncEnabled()) {
+        if (authManager.getCurrentSession() == null) {
             return Result.success()
         }
 

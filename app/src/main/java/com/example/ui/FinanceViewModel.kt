@@ -50,14 +50,29 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         val database = AppDatabase.getDatabase(application, viewModelScope)
+        val sessionStore = com.example.cloud.SecureSessionStore(application)
         repository = FinanceRepository(
             dao = database.financeDao(),
             ledgerDao = database.ledgerDao(),
             database = database
-        )
+        ).apply {
+            isCloudSyncEnabledProvider = {
+                com.example.cloud.SupabaseConfig.isConfigured && sessionStore.loadSession() != null
+            }
+        }
         // Prepopulate if first launch
         viewModelScope.launch {
             AppDatabase.prepopulateDatabase(database.financeDao())
+        }
+        // Trigger background cloud sync automatically whenever new outbox records are queued
+        viewModelScope.launch {
+            var lastCount = 0
+            repository.pendingOutboxCount.collect { count ->
+                if (count > lastCount && com.example.cloud.SupabaseConfig.isConfigured && sessionStore.loadSession() != null) {
+                    com.example.sync.CloudSyncScheduler.triggerImmediateSync(getApplication())
+                }
+                lastCount = count
+            }
         }
     }
 

@@ -39,7 +39,7 @@ class PhoneAuthManager(
             )
         }
         val restored = sessionStore.loadSession() ?: return AuthUiState.SignedOut
-        return if (restored.isExpired()) {
+        return if (restored.isExpired() && restored.refreshToken.isBlank()) {
             AuthUiState.SignedOut
         } else {
             AuthUiState.SignedIn(
@@ -72,9 +72,12 @@ class PhoneAuthManager(
                 )
                 next.accessToken
             },
-            onFailure = {
-                sessionStore.clearSession()
-                _authState.value = AuthUiState.SignedOut
+            onFailure = { err ->
+                // Preserve stored session when temporarily offline so users stay logged in.
+                if (err !is java.io.IOException && err.cause !is java.io.IOException) {
+                    sessionStore.clearSession()
+                    _authState.value = AuthUiState.SignedOut
+                }
                 null
             }
         )

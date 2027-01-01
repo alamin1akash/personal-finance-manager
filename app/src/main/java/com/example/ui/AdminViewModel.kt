@@ -83,6 +83,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshSessionIfNeeded() {
+        if (!com.example.cloud.SupabaseConfig.isConfigured) return
+        viewModelScope.launch {
+            authManager.getValidAccessToken()
+        }
+    }
+
     fun signInUnified(
         email: String,
         password: String,

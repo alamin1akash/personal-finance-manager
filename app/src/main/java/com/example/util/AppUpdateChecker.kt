@@ -32,6 +32,7 @@ sealed class UpdateCheckResult {
  * Uses only HTTPS + standard ACTION_VIEW download/release handoff (no DCL, no restricted permissions).
  */
 object AppUpdateChecker {
+    const val DEFAULT_GITHUB_REPO = "alamin1akash/personal-finance-manager"
     private const val PREFS_NAME = "my_finance_update_prefs"
     private const val KEY_GITHUB_REPO = "github_releases_repo"
     private const val KEY_LAST_CHECKED_AT = "last_checked_at"
@@ -48,7 +49,8 @@ object AppUpdateChecker {
         val saved = prefs.getString(KEY_GITHUB_REPO, "")?.trim().orEmpty()
         if (saved.isNotBlank() && isValidRepoSlug(saved)) return saved
         val built = buildConfigRepo.trim()
-        return if (isValidRepoSlug(built)) built else ""
+        if (built.isNotBlank() && isValidRepoSlug(built)) return built
+        return DEFAULT_GITHUB_REPO
     }
 
     fun saveConfiguredRepo(context: Context, rawSlug: String): Boolean {

@@ -444,10 +444,10 @@ class AdminAuthManager(
             return AdminAuthState.NotConfigured("Supabase backend is not configured.")
         }
         val restored = sessionStore.loadSession() ?: return AdminAuthState.SignedOut
-        return if (restored.isExpired()) {
+        return if (restored.isExpired() && restored.refreshToken.isBlank()) {
             AdminAuthState.SignedOut
         } else {
-            // Re-verification happens on console load via restoreAndVerifySession().
+            // Re-verification / silent refresh happens on launch via getValidAccessToken() or restoreAndVerifySession().
             AdminAuthState.Authorized(
                 userId = restored.userId,
                 emailMasked = restored.phoneMasked,
@@ -486,9 +486,12 @@ class AdminAuthManager(
                     next.accessToken
                 }
             },
-            onFailure = {
-                sessionStore.clearSession()
-                _state.value = AdminAuthState.SignedOut
+            onFailure = { err ->
+                // Preserve stored session on transient network failure; clear on real auth/revocation errors.
+                if (err !is java.io.IOException && err.cause !is java.io.IOException) {
+                    sessionStore.clearSession()
+                    _state.value = AdminAuthState.SignedOut
+                }
                 null
             }
         )
@@ -509,8 +512,10 @@ class AdminAuthManager(
                 }
             },
             onFailure = { err ->
-                sessionStore.clearSession()
-                _state.value = AdminAuthState.Denied(err.message ?: "Unable to verify admin role.")
+                if (err !is java.io.IOException && err.cause !is java.io.IOException) {
+                    sessionStore.clearSession()
+                    _state.value = AdminAuthState.Denied(err.message ?: "Unable to verify admin role.")
+                }
                 Result.failure(err)
             }
         )

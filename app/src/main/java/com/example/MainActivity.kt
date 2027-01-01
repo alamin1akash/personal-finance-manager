@@ -316,8 +316,10 @@ fun MainApp(
     val adminLoginError by adminViewModel.loginError.collectAsStateWithLifecycle()
     val toast = LocalSuccessToast.current
 
-    // Sync global theme policy, schedule recurring bill reminders, and quietly check GitHub Releases
+    // Sync global theme policy, refresh saved sessions, schedule bill reminders, and quietly check updates
     LaunchedEffect(Unit) {
+        familyViewModel.refreshSessionIfNeeded()
+        adminViewModel.refreshSessionIfNeeded()
         FinanceReminderWorker.schedule(context)
         if (com.example.cloud.SupabaseConfig.isConfigured) {
             themeManager.pullGlobalFromCloud(com.example.cloud.SupabaseClient())
@@ -503,19 +505,6 @@ fun MainApp(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                    }
-
-                    // Security & Biometric Lock button
-                    IconButton(
-                        onClick = { showSecurityDialog = true },
-                        modifier = Modifier.testTag("security_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isBiometricEnabled) Icons.Default.Lock else Icons.Default.Security,
-                            contentDescription = Strings.securitySettings(language),
-                            tint = if (isBiometricEnabled) IncomeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
                     }
 
                     // Language Switcher button (48dp min touch target)

@@ -64,7 +64,7 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
         ledgerDao = database.ledgerDao(),
         database = database
     ).apply {
-        isCloudSyncEnabledProvider = { syncGateway.isEnabled && sessionStore.getLastSyncEnabled() }
+        isCloudSyncEnabledProvider = { syncGateway.isEnabled && authManager.getCurrentSession() != null }
     }
 
     val familyRepository = FamilyAndSyncRepository(
@@ -79,7 +79,9 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     val isBackendConfigured: Boolean
         get() = SupabaseConfig.isConfigured
 
-    private val _isCloudSyncEnabled = MutableStateFlow(sessionStore.getLastSyncEnabled())
+    private val _isCloudSyncEnabled = MutableStateFlow(
+        SupabaseConfig.isConfigured && authManager.getCurrentSession() != null
+    )
     val isCloudSyncEnabled: StateFlow<Boolean> = _isCloudSyncEnabled.asStateFlow()
 
     private val _isSyncing = MutableStateFlow(false)
@@ -90,10 +92,28 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _verifiedRole = MutableStateFlow(
         sessionStore.loadSession()
-            ?.takeIf { !it.isExpired() }
+            ?.takeIf { !it.isExpired() || it.refreshToken.isNotBlank() }
             ?.let { sessionStore.loadVerifiedRole(it.userId) }
     )
     val verifiedRole: StateFlow<com.example.cloud.AppAccessRole?> = _verifiedRole.asStateFlow()
+
+    private fun startAutoSyncInBackground() {
+        if (!SupabaseConfig.isConfigured || authManager.getCurrentSession() == null) return
+        sessionStore.setSyncEnabled(true)
+        _isCloudSyncEnabled.value = true
+        CloudSyncScheduler.schedulePeriodicSync(getApplication())
+        CloudSyncScheduler.triggerImmediateSync(getApplication())
+    }
+
+    fun refreshSessionIfNeeded() {
+        if (!SupabaseConfig.isConfigured) return
+        viewModelScope.launch {
+            val token = authManager.getValidAccessToken()
+            if (token != null) {
+                startAutoSyncInBackground()
+            }
+        }
+    }
 
     private val _selectedGroupId = MutableStateFlow<Long?>(null)
     val selectedGroupId: StateFlow<Long?> = _selectedGroupId.asStateFlow()
@@ -192,9 +212,7 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
             authManager.verifyOtp(phoneInput, code).fold(
                 onSuccess = {
                     _statusMessage.value = "Signed in securely."
-                    if (sessionStore.getLastSyncEnabled()) {
-                        CloudSyncScheduler.schedulePeriodicSync(getApplication())
-                    }
+                    startAutoSyncInBackground()
                 },
                 onFailure = { _statusMessage.value = it.message ?: "OTP verification failed." }
             )
@@ -207,9 +225,7 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
             authManager.signInWithEmail(email, password).fold(
                 onSuccess = {
                     _statusMessage.value = "Signed in securely."
-                    if (sessionStore.getLastSyncEnabled()) {
-                        CloudSyncScheduler.schedulePeriodicSync(getApplication())
-                    }
+                    startAutoSyncInBackground()
                     onSuccess()
                 },
                 onFailure = { _statusMessage.value = it.message ?: "Sign in failed." }
@@ -224,9 +240,7 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
                     when (result) {
                         is EmailSignUpResult.SignedIn -> {
                             _statusMessage.value = "Account created and signed in."
-                            if (sessionStore.getLastSyncEnabled()) {
-                                CloudSyncScheduler.schedulePeriodicSync(getApplication())
-                            }
+                            startAutoSyncInBackground()
                         }
                         is EmailSignUpResult.ConfirmationRequired -> {
                             _statusMessage.value = "Check your email to confirm your account, then sign in."
@@ -246,13 +260,12 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
         if (roleInfo.role != com.example.cloud.AppAccessRole.SUPER_ADMIN) {
             authManager.applyVerifiedSession(session)
             sessionStore.saveVerifiedRole(session.userId, roleInfo.role)
-            if (sessionStore.getLastSyncEnabled()) {
-                CloudSyncScheduler.schedulePeriodicSync(getApplication())
-            }
+            startAutoSyncInBackground()
         } else {
             // Admin session stays isolated in AdminSessionStore.
             authManager.clearLocalSessionState()
             sessionStore.clearVerifiedRole()
+            _isCloudSyncEnabled.value = false
         }
     }
 

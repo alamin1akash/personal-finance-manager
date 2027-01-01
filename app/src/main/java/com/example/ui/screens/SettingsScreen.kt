@@ -48,7 +48,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -61,19 +60,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.ui.components.BrandLogoView
 import com.example.ui.components.LocalSuccessToast
-import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.EmeraldPrimaryBright
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LoanOrange
@@ -129,117 +124,26 @@ fun SettingsScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Brand Identity Card
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    DeepNavy,
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-                                )
-                            )
-                        )
-                        .padding(18.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BrandLogoView(
-                            size = 48.dp,
-                            cornerRadius = 14.dp
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = Strings.appName(language),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = Strings.tagline(language),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Per-User Profile Shortcut Card
+        // 1. Account / Profile Hero Card (matches the Profile screen header; tap to open full profile & edit)
         if (profile != null) {
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenProfile)
-                        .testTag("settings_open_profile"),
-                    shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            UserAvatarCircle(
-                                profile = profile,
-                                sizeDp = 46
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = profile.fullName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isBn) profile.role.labelBn else profile.role.labelEn,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = profile.email.ifBlank { profile.phone.ifBlank { "@${profile.username}" } },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = if (isBn) "প্রোফাইল খুলুন" else "Open Profile",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                ProfileIdentityHeroCard(
+                    profile = profile,
+                    isBn = isBn,
+                    avatarSizeDp = 62,
+                    showCameraBadge = false,
+                    onCardClick = onOpenProfile,
+                    modifier = Modifier.testTag("settings_open_profile")
+                )
             }
         }
 
-        // Appearance (Light / Dark / System)
+        // 2. Preferences (Theme Mode, Language, Privacy)
         item {
-            SettingsSectionCard(title = Strings.appearance(language), icon = Icons.Default.Palette) {
+            SettingsSectionCard(
+                title = if (isBn) "পছন্দ ও ডিসপ্লে" else "Preferences",
+                icon = Icons.Default.SettingsBrightness
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -281,30 +185,7 @@ fun SettingsScreen(
 
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-
-                SettingsRowItem(
-                    icon = Icons.Default.Palette,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = if (isBn) "থিম স্টুডিও" else "Theme Studio",
-                    subtitle = if (isBn) "১০টি কার্ড ম্যাটেরিয়াল, অ্যাকসেন্ট, রাউন্ডনেস ও ফন্ট সাইজ" else "10 card materials, accents, roundness & font scale",
-                    onClick = onOpenThemeStudio,
-                    testTag = "settings_open_theme_studio"
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingsRowItem(
-                    icon = Icons.Default.CreditCard,
-                    iconTint = TransferBlue,
-                    title = if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer",
-                    subtitle = if (isBn) "প্রতিটি ব্যাংক ও MFS অ্যাকাউন্টের আলাদা কার্ড স্টাইল" else "Custom card branding per bank, MFS & cash wallet",
-                    onClick = onOpenCardDesigner,
-                    testTag = "settings_open_card_designer"
-                )
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 )
 
                 // Language selector
@@ -351,7 +232,7 @@ fun SettingsScreen(
 
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 )
 
                 // Hide balances privacy switch
@@ -408,12 +289,57 @@ fun SettingsScreen(
             }
         }
 
-        // Tools & Modules
+        // 3. Personalization (Theme Studio & Card Designer)
         item {
             SettingsSectionCard(
-                title = if (isBn) "মডিউল ও দ্রুত অ্যাক্সেস" else "Finance Tools",
+                title = Strings.appearance(language),
+                icon = Icons.Default.Palette
+            ) {
+                SettingsRowItem(
+                    icon = Icons.Default.Palette,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = if (isBn) "থিম স্টুডিও" else "Theme Studio",
+                    subtitle = if (isBn) "কার্ড ম্যাটেরিয়াল, অ্যাকসেন্ট, রাউন্ডনেস ও ফন্ট সাইজ" else "Card materials, accents, roundness & font scale",
+                    onClick = onOpenThemeStudio,
+                    testTag = "settings_open_theme_studio"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.CreditCard,
+                    iconTint = TransferBlue,
+                    title = if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer",
+                    subtitle = if (isBn) "প্রতিটি ব্যাংক ও MFS অ্যাকাউন্টের আলাদা কার্ড স্টাইল" else "Custom card styling per bank, MFS & cash wallet",
+                    onClick = onOpenCardDesigner,
+                    testTag = "settings_open_card_designer"
+                )
+            }
+        }
+
+        // 4. Finance Tools
+        item {
+            SettingsSectionCard(
+                title = if (isBn) "ফাইন্যান্স টুলস" else "Finance Tools",
                 icon = Icons.Default.PieChart
             ) {
+                SettingsRowItem(
+                    icon = Icons.Default.EventRepeat,
+                    iconTint = LoanOrange,
+                    title = if (isBn) "পুনরাবৃত্ত বিল ও EMI রিমাইন্ডার" else "Recurring Bills & EMI",
+                    subtitle = if (isBn) "ভাড়া, ইউটিলিটি ও কিস্তির অটো রিমাইন্ডার" else "Rent, utilities & EMI due-date reminders",
+                    badgeCount = upcomingBillsCount,
+                    onClick = onOpenRecurringBills,
+                    testTag = "settings_open_recurring_bills"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
+                    icon = Icons.Default.PieChart,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = Strings.budgetsAndGoals(language),
+                    subtitle = if (isBn) "মাসিক বাজেট, সতর্কতা ও সঞ্চয় লক্ষ্য" else "Monthly limits, alerts & savings goals",
+                    onClick = onOpenBudgets,
+                    testTag = "settings_open_budgets"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsRowItem(
                     icon = Icons.Default.Handshake,
                     iconTint = LoanOrange,
@@ -433,25 +359,6 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsRowItem(
-                    icon = Icons.Default.PieChart,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = Strings.budgetsAndGoals(language),
-                    subtitle = if (isBn) "মাসিক বাজেট ও সঞ্চয় লক্ষ্য" else "Monthly spending limits & savings goals",
-                    onClick = onOpenBudgets,
-                    testTag = "settings_open_budgets"
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingsRowItem(
-                    icon = Icons.Default.EventRepeat,
-                    iconTint = LoanOrange,
-                    title = if (isBn) "পুনরাবৃত্ত বিল ও EMI রিমাইন্ডার" else "Recurring Bills & EMI",
-                    subtitle = if (isBn) "ভাড়া, ইউটিলিটি ও কিস্তির অটো রিমাইন্ডার" else "Rent, utilities & EMI due-date reminders",
-                    badgeCount = upcomingBillsCount,
-                    onClick = onOpenRecurringBills,
-                    testTag = "settings_open_recurring_bills"
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingsRowItem(
                     icon = Icons.Default.NotificationsActive,
                     iconTint = if (isListenerGranted) IncomeGreen else TransferBlue,
                     title = Strings.reviewInbox(language),
@@ -468,18 +375,18 @@ fun SettingsScreen(
                 SettingsRowItem(
                     icon = Icons.Default.Group,
                     iconTint = EmeraldPrimary,
-                    title = if (isBn) "ফ্যামিলি ও ক্লাউড সিঙ্ক" else "Family & Cloud Sync",
-                    subtitle = if (isBn) "শেয়ার্ড ওয়ালেট, অনুমতি, অ্যালাউন্স ও সিঙ্ক" else "Shared wallets, 8-flag perms, allowances & sync",
+                    title = if (isBn) "ফ্যামিলি হাব" else "Family Hub",
+                    subtitle = if (isBn) "শেয়ার্ড ওয়ালেট, সদস্য ও অ্যালাউন্স (অটো-সিঙ্ক চালু)" else "Shared wallets, members & allowances (auto-synced)",
                     onClick = onOpenFamily,
                     testTag = "settings_open_family"
                 )
             }
         }
 
-        // Security & Data
+        // 5. Security & Data
         item {
             SettingsSectionCard(
-                title = if (isBn) "নিরাপত্তা ও ডেটা ব্যাকআপ" else "Security & Backup",
+                title = if (isBn) "নিরাপত্তা ও ব্যাকআপ" else "Security & Data",
                 icon = Icons.Default.Security
             ) {
                 val lockStatus = when {
@@ -516,7 +423,7 @@ fun SettingsScreen(
                             if (isBn) "অ্যাক্সেস পোর্টাল ও লগইন" else "Access Portal & Sign In"
                         },
                         subtitle = if (isSuperAdmin) {
-                            if (isBn) "যাচাইকৃত অ্যাডমিন ড্যাশবোর্ড খুলুন" else "Open verified admin control center"
+                            if (isBn) "অ্যাপ আইকন, থিম ও ফ্যামিলি ম্যানেজমেন্ট" else "App icon, global theme & family controls"
                         } else {
                             if (isBn) "সাইন ইন করে ক্লাউড ও রোল অ্যাক্সেস চালু করুন" else "Sign in for cloud sync and role dashboard"
                         },
@@ -527,7 +434,7 @@ fun SettingsScreen(
             }
         }
 
-        // About My Finance
+        // 6. About & Updates
         item {
             SettingsSectionCard(
                 title = Strings.aboutApp(language),
@@ -538,64 +445,58 @@ fun SettingsScreen(
                 } else {
                     "Version ${BuildConfig.VERSION_NAME}"
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = Strings.appName(language),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BrandLogoView(size = 38.dp, cornerRadius = 11.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
                             Text(
-                                text = versionLabel,
+                                text = Strings.appName(language),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = Strings.tagline(language),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    Text(
-                        text = Strings.tagline(language),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = if (isBn) {
-                            "১০০% অফলাইন ব্যক্তিগত আর্থিক হিসাব। কোনো SMS পারমিশন নেওয়া হয় না, সমস্ত হিসাব পয়সা (integer) নিখুঁত এককে সংরক্ষিত হয়।"
-                        } else {
-                            "Offline-first personal finance ledger stored on your device. No SMS permission required; all amounts use exact integer poysha accounting."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(top = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    )
-                    SettingsRowItem(
-                        icon = Icons.Default.SystemUpdate,
-                        iconTint = if (updateAvailable) IncomeGreen else MaterialTheme.colorScheme.primary,
-                        title = if (isBn) "আপডেট চেক করুন (GitHub)" else "Check for Updates",
-                        subtitle = if (updateAvailable) {
-                            if (isBn) "নতুন APK সংস্করণ ডাউনলোডের জন্য প্রস্তুত" else "A newer APK release is available"
-                        } else {
-                            if (isBn) "GitHub Releases থেকে সর্বশেষ APK যাচাই করুন" else "Check GitHub Releases for latest APK"
-                        },
-                        badgeCount = if (updateAvailable) 1 else 0,
-                        onClick = onOpenAppUpdates,
-                        testTag = "settings_open_app_updates"
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = versionLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                )
+                SettingsRowItem(
+                    icon = Icons.Default.SystemUpdate,
+                    iconTint = if (updateAvailable) IncomeGreen else MaterialTheme.colorScheme.primary,
+                    title = if (isBn) "আপডেট চেক করুন" else "Check for Updates",
+                    subtitle = if (updateAvailable) {
+                        if (isBn) "নতুন সংস্করণ ডাউনলোডের জন্য প্রস্তুত" else "A newer version is available"
+                    } else {
+                        if (isBn) "নতুন আপডেট আছে কি না যাচাই করুন" else "Check if a newer version is available"
+                    },
+                    badgeCount = if (updateAvailable) 1 else 0,
+                    onClick = onOpenAppUpdates,
+                    testTag = "settings_open_app_updates"
+                )
             }
         }
         // Logout Action

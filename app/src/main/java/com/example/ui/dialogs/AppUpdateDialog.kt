@@ -29,7 +29,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,25 +69,12 @@ fun AppUpdateDialog(
     val toast = LocalSuccessToast.current
     val isBn = language == AppLanguage.BN
 
-    var repoInput by remember {
-        mutableStateOf(AppUpdateChecker.getConfiguredRepo(context, buildConfigRepo))
-    }
-    var repoError by remember { mutableStateOf<String?>(null) }
     var isChecking by remember { mutableStateOf(false) }
     var result by remember(initialRelease) {
         mutableStateOf<UpdateCheckResult?>(initialRelease?.let { UpdateCheckResult.Success(it) })
     }
 
     fun runCheck() {
-        val cleaned = AppUpdateChecker.normalizeRepoSlug(repoInput)
-        if (cleaned.isNotBlank() && !AppUpdateChecker.isValidRepoSlug(cleaned)) {
-            repoError = if (isBn) "সঠিক ফরম্যাট দিন: owner/repo" else "Use format: owner/repo"
-            return
-        }
-        repoError = null
-        AppUpdateChecker.saveConfiguredRepo(context, cleaned)
-        repoInput = cleaned
-
         isChecking = true
         scope.launch {
             val res = AppUpdateChecker.checkLatestRelease(
@@ -105,7 +91,7 @@ fun AppUpdateDialog(
     }
 
     LaunchedEffect(Unit) {
-        if (result == null && repoInput.isNotBlank()) {
+        if (result == null) {
             runCheck()
         }
     }
@@ -122,7 +108,7 @@ fun AppUpdateDialog(
         },
         title = {
             Text(
-                text = if (isBn) "অ্যাপ আপডেট (GitHub)" else "App Updates",
+                text = if (isBn) "অ্যাপ আপডেট" else "App Updates",
                 fontWeight = FontWeight.Bold
             )
         },
@@ -158,31 +144,6 @@ fun AppUpdateDialog(
                         )
                     }
                 }
-
-                // Editable GitHub repository slug
-                OutlinedTextField(
-                    value = repoInput,
-                    onValueChange = {
-                        repoInput = it
-                        repoError = null
-                    },
-                    label = { Text(if (isBn) "GitHub Repo (owner/repo)" else "GitHub Repo (owner/repo)") },
-                    placeholder = { Text("username/repository") },
-                    singleLine = true,
-                    isError = repoError != null,
-                    supportingText = {
-                        Text(
-                            text = repoError ?: if (isBn) {
-                                "পাবলিক GitHub Releases থেকে নতুন APK চেক করা হবে"
-                            } else {
-                                "Checks latest published release APK over HTTPS"
-                            }
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("update_repo_input")
-                )
 
                 // Check status card
                 when {
@@ -309,7 +270,7 @@ fun AppUpdateDialog(
                     result is UpdateCheckResult.NotConfigured -> {
                         val msg = (result as UpdateCheckResult.NotConfigured).message
                         Text(
-                            text = if (isBn) "উপরে আপনার GitHub repo (owner/repo) লিখে Check Now চাপুন।" else msg,
+                            text = if (isBn) "আপডেট সার্ভার এখন প্রস্তুত নয়, পরে আবার চেষ্টা করুন।" else msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

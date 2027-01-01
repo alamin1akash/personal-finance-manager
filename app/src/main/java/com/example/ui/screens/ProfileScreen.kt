@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,167 +143,19 @@ fun ProfileScreen(
     ) {
         // Profile Identity Hero Card
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    DeepNavy,
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-                                )
-                            )
-                        )
-                        .padding(20.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                // Clickable Avatar with Photo Picker
-                                Box(
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .clickable {
-                                            photoPicker.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        }
-                                        .testTag("profile_avatar_upload")
-                                ) {
-                                    UserAvatarCircle(
-                                        profile = profile,
-                                        avatarVersion = avatarVersion,
-                                        sizeDp = 72,
-                                        background = Color.White.copy(alpha = 0.22f),
-                                        contentColor = Color.White
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .align(Alignment.BottomEnd)
-                                            .clip(CircleShape)
-                                            .background(Color.White)
-                                            .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.CameraAlt,
-                                            contentDescription = if (isBn) "ছবি পরিবর্তন করুন" else "Upload Avatar",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        text = profile.fullName,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = "@${profile.username}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Surface(
-                                            color = Color.White.copy(alpha = 0.22f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = if (isBn) profile.role.labelBn else profile.role.labelEn,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        Surface(
-                                            color = Color.White.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = if (isBn) "সদস্য: ${profile.formattedMemberSince(true)}"
-                                                else "Since ${profile.formattedMemberSince(false)}",
-                                                fontSize = 10.sp,
-                                                color = Color.White.copy(alpha = 0.92f),
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(CircleShape)
-                                    .clickable { showEditDialog = true }
-                                    .testTag("profile_edit_button"),
-                                color = Color.White.copy(alpha = 0.2f)
-                            ) {
-                                Box(modifier = Modifier.padding(10.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = if (isBn) "প্রোফাইল সম্পাদনা" else "Edit Profile",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Contact Info Strip
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Email, contentDescription = null, tint = Color.White.copy(0.85f), modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = profile.email.ifBlank { if (isBn) "ইমেইল যুক্ত নেই" else "Add email" },
-                                    fontSize = 11.sp,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    maxLines = 1
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Phone, contentDescription = null, tint = Color.White.copy(0.85f), modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = profile.phone.ifBlank { if (isBn) "ফোন যুক্ত নেই" else "Add phone" },
-                                    fontSize = 11.sp,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            ProfileIdentityHeroCard(
+                profile = profile,
+                isBn = isBn,
+                avatarVersion = avatarVersion,
+                avatarSizeDp = 72,
+                showCameraBadge = true,
+                onAvatarClick = {
+                    photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onEditClick = { showEditDialog = true }
+            )
         }
 
         // My Finance Snapshot Card
@@ -519,6 +372,231 @@ fun ProfileScreen(
             },
             onDismiss = { showLogoutDialog = false }
         )
+    }
+}
+
+@Composable
+fun ProfileIdentityHeroCard(
+    profile: UserProfile,
+    isBn: Boolean,
+    avatarVersion: Int = 0,
+    avatarSizeDp: Int = 72,
+    showCameraBadge: Boolean = false,
+    onCardClick: (() -> Unit)? = null,
+    onAvatarClick: (() -> Unit)? = null,
+    onEditClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .let { base -> if (onCardClick != null) base.clickable(onClick = onCardClick) else base },
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            DeepNavy,
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
+                        )
+                    )
+                )
+                .padding(if (avatarSizeDp >= 70) 20.dp else 18.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(avatarSizeDp.dp)
+                                .let { base ->
+                                    if (onAvatarClick != null) {
+                                        base
+                                            .clickable(onClick = onAvatarClick)
+                                            .testTag("profile_avatar_upload")
+                                    } else {
+                                        base
+                                    }
+                                }
+                        ) {
+                            UserAvatarCircle(
+                                profile = profile,
+                                avatarVersion = avatarVersion,
+                                sizeDp = avatarSizeDp,
+                                background = Color.White.copy(alpha = 0.22f),
+                                contentColor = Color.White
+                            )
+                            if (showCameraBadge) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .align(Alignment.BottomEnd)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                        .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CameraAlt,
+                                        contentDescription = if (isBn) "ছবি পরিবর্তন করুন" else "Upload Avatar",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = profile.fullName,
+                                style = if (avatarSizeDp >= 70) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "@${profile.username}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isBn) profile.role.labelBn else profile.role.labelEn,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isBn) "সদস্য: ${profile.formattedMemberSince(true)}"
+                                        else "Since ${profile.formattedMemberSince(false)}",
+                                        fontSize = 10.sp,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (onEditClick != null) {
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable(onClick = onEditClick)
+                                .testTag("profile_edit_button"),
+                            color = Color.White.copy(alpha = 0.2f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = if (isBn) "প্রোফাইল সম্পাদনা" else "Edit Profile",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    } else if (onCardClick != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.18f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = if (isBn) "প্রোফাইল খুলুন" else "Open Profile",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Contact Info Strip
+                HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = Color.White.copy(0.85f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = profile.email.ifBlank { if (isBn) "ইমেইল যুক্ত নেই" else "Add email" },
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Phone,
+                            contentDescription = null,
+                            tint = Color.White.copy(0.85f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = profile.phone.ifBlank { if (isBn) "ফোন যুক্ত নেই" else "Add phone" },
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

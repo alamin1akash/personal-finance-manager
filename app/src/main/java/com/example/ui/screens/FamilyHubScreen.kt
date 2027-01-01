@@ -413,7 +413,7 @@ fun FamilyHubScreen(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -421,29 +421,44 @@ fun FamilyHubScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (isBn) "স্বয়ংক্রিয় ক্লাউড সিঙ্ক" else "Cloud Outbox Sync",
+                                        text = if (isBn) "স্বয়ংক্রিয় ব্যাকগ্রাউন্ড সিঙ্ক" else "Automatic Background Sync",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = if (isBn) "অপেক্ষমান আইটেম: $pendingOutboxCount" else "Queued outbox items: $pendingOutboxCount",
+                                        text = if (isBn) {
+                                            "সব পরিবর্তন স্বয়ংক্রিয়ভাবে সার্ভারে সিঙ্ক হয় • অপেক্ষমান: $pendingOutboxCount"
+                                        } else {
+                                            "Changes sync automatically in the background • Queued: $pendingOutboxCount"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Switch(
-                                    checked = isCloudSyncEnabled,
-                                    onCheckedChange = { familyViewModel.setCloudSyncEnabled(it) },
-                                    modifier = Modifier.testTag("cloud_sync_toggle")
-                                )
-                            }
-                            Button(
-                                onClick = { familyViewModel.syncNow() },
-                                modifier = Modifier.fillMaxWidth().testTag("sync_now_button")
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isBn) "এখনই সিঙ্ক করুন" else "Sync Now")
+                                Surface(
+                                    color = if (isCloudSyncEnabled && authState is AuthUiState.SignedIn) {
+                                        IncomeGreen.copy(alpha = 0.14f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = if (isCloudSyncEnabled && authState is AuthUiState.SignedIn) {
+                                            if (isBn) "সক্রিয়" else "Auto"
+                                        } else {
+                                            if (isBn) "অফলাইন" else "Offline"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCloudSyncEnabled && authState is AuthUiState.SignedIn) {
+                                            IncomeGreen
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
                             }
                             Text(
                                 text = if (isBn) {

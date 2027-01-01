@@ -357,14 +357,6 @@ internal fun FamilyDashboardContent(
                         testTag = "family_qa_allowance",
                         modifier = Modifier.weight(1f)
                     )
-                    FamilyQuickActionItem(
-                        icon = Icons.Default.Refresh,
-                        label = if (isBn) "সিঙ্ক" else "Sync",
-                        tint = IncomeGreen,
-                        onClick = onSyncNow,
-                        testTag = "family_qa_sync",
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
         }
@@ -392,11 +384,7 @@ internal fun FamilyDashboardContent(
                             Icons.Default.CheckCircle,
                             IncomeGreen,
                             authState.phoneMasked,
-                            if (isCloudSyncEnabled) {
-                                if (isBn) "সংযুক্ত • স্বয়ংক্রিয় সিঙ্ক চালু" else "Connected • Auto-sync enabled"
-                            } else {
-                                if (isBn) "সংযুক্ত • সিঙ্ক পজ করা" else "Connected • Auto-sync paused"
-                            }
+                            if (isBn) "সংযুক্ত • ব্যাকগ্রাউন্ডে অটো-সিঙ্ক চালু" else "Connected • Auto-syncing in background"
                         )
                         is AuthUiState.NotConfigured -> AccountStripData(
                             Icons.Default.CloudOff,
