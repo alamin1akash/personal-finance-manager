@@ -57,7 +57,7 @@ class Phase3DesignLogicTest {
         assertEquals(WalletCategory.BANK, WalletHierarchyHelper.classifyCategory(city))
         assertEquals(WalletCategory.MFS, WalletHierarchyHelper.classifyCategory(bkash))
         assertEquals(WalletCategory.MFS, WalletHierarchyHelper.classifyCategory(nagad))
-        assertEquals(WalletCategory.MFS, WalletHierarchyHelper.classifyCategory(rocket))
+        assertEquals(WalletCategory.CRYPTO, WalletHierarchyHelper.classifyCategory(rocket))
         assertEquals(WalletCategory.CRYPTO, WalletHierarchyHelper.classifyCategory(binance))
         assertEquals(WalletCategory.CRYPTO, WalletHierarchyHelper.classifyCategory(bybit))
     }

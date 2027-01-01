@@ -84,6 +84,8 @@ import com.example.ui.dialogs.AddSavingsGoalDialog
 import com.example.ui.dialogs.LoanPaymentDialog
 import com.example.ui.dialogs.SetBudgetDialog
 import com.example.ui.dialogs.TransferDialog
+import com.example.ui.dialogs.WalletFlowDirection
+import com.example.ui.dialogs.WalletSendReceiveSheet
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.runtime.CompositionLocalProvider
@@ -139,6 +141,7 @@ import com.example.ui.screens.AdminConsoleScreen
 import com.example.cloud.AppAccessRole
 import com.example.util.RoleDashboardRoute
 import com.example.ui.screens.FamilyHubScreen
+import com.example.ui.screens.ManageWalletsScreen
 import com.example.ui.screens.MyCardDesignerScreen
 import com.example.ui.screens.ThemeStudioScreen
 import com.example.ui.screens.WelcomeAccessScreen
@@ -160,7 +163,8 @@ enum class AppScreen {
     FAMILY,
     THEME_STUDIO,
     MY_CARD_DESIGNER,
-    RECURRING_BILLS
+    RECURRING_BILLS,
+    MANAGE_WALLETS
 }
 
 class MainActivity : FragmentActivity() {
@@ -234,6 +238,7 @@ fun MainApp(
     var showAddTxType by remember { mutableStateOf<TransactionType?>(null) }
     var transactionToEdit by remember { mutableStateOf<com.example.data.model.Transaction?>(null) }
     var showTransferDialog by remember { mutableStateOf(false) }
+    var walletFlowDirection by remember { mutableStateOf<WalletFlowDirection?>(null) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var showAddLoanDialog by remember { mutableStateOf(false) }
     var loanToPay by remember { mutableStateOf<Loan?>(null) }
@@ -291,6 +296,7 @@ fun MainApp(
     val monthlySummary by viewModel.monthlyStats.collectAsStateWithLifecycle()
     val loanMetrics by viewModel.loanSummary.collectAsStateWithLifecycle()
     val accounts by viewModel.allAccounts.collectAsStateWithLifecycle()
+    val archivedAccounts by viewModel.archivedAccounts.collectAsStateWithLifecycle()
     val accountBalances by viewModel.accountBalances.collectAsStateWithLifecycle()
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
     val allTransactions by viewModel.allTransactions.collectAsStateWithLifecycle()
@@ -442,7 +448,7 @@ fun MainApp(
             BackHandler {
                 currentScreen = when (currentScreen) {
                     AppScreen.MY_CARD_DESIGNER -> AppScreen.THEME_STUDIO
-                    AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS, AppScreen.PROFILE, AppScreen.RECURRING_BILLS -> AppScreen.SETTINGS
+                    AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS, AppScreen.PROFILE, AppScreen.RECURRING_BILLS, AppScreen.MANAGE_WALLETS -> AppScreen.SETTINGS
                     else -> AppScreen.DASHBOARD
                 }
             }
@@ -465,6 +471,7 @@ fun MainApp(
                                 AppScreen.FAMILY -> if (isBn) "ফ্যামিলি হাব" else "Family Hub"
                                 AppScreen.BUDGETS_AND_REPORTS -> Strings.reports(language)
                                 AppScreen.RECURRING_BILLS -> if (isBn) "বিল ও EMI রিমাইন্ডার" else "Recurring Bills"
+                                AppScreen.MANAGE_WALLETS -> if (isBn) "ওয়ালেট ব্যবস্থাপনা" else "Manage Wallets"
                                 AppScreen.THEME_STUDIO -> if (isBn) "থিম স্টুডিও" else "Theme Studio"
                                 AppScreen.MY_CARD_DESIGNER -> if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer"
                                 AppScreen.PROFILE -> if (isBn) "প্রোফাইল" else "Profile"
@@ -620,7 +627,8 @@ fun MainApp(
                     currentScreen == AppScreen.RECURRING_BILLS ||
                     currentScreen == AppScreen.PROFILE ||
                     currentScreen == AppScreen.THEME_STUDIO ||
-                    currentScreen == AppScreen.MY_CARD_DESIGNER
+                    currentScreen == AppScreen.MY_CARD_DESIGNER ||
+                    currentScreen == AppScreen.MANAGE_WALLETS
                 NavigationBarItem(
                     selected = settingsSelected,
                     onClick = { currentScreen = AppScreen.SETTINGS },
@@ -739,8 +747,8 @@ fun MainApp(
                         totalBalance = totalBalance,
                         allTransactions = allTransactions,
                         language = language,
-                        onAddAccountClick = { showAddAccountDialog = true },
-                        onTransferClick = { showTransferDialog = true },
+                        onSendClick = { walletFlowDirection = WalletFlowDirection.SEND },
+                        onReceiveClick = { walletFlowDirection = WalletFlowDirection.RECEIVE },
                         onAccountClick = { account -> accountToViewDetails = account },
                         hideBalances = hideBalances,
                         onToggleHideBalances = { viewModel.toggleHideBalances() }
@@ -796,6 +804,8 @@ fun MainApp(
                         isListenerGranted = isListenerGranted,
                         pendingReviewCount = pendingCount,
                         upcomingBillsCount = upcomingBillsCount,
+                        activeWalletsCount = accounts.size,
+                        archivedWalletsCount = archivedAccounts.size,
                         updateAvailable = latestReleaseInfo?.isUpdateAvailable == true,
                         onSelectTheme = { mode ->
                             viewModel.setThemeMode(mode)
@@ -803,6 +813,7 @@ fun MainApp(
                         },
                         onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
                         onToggleHideBalances = { viewModel.toggleHideBalances() },
+                        onOpenManageWallets = { currentScreen = AppScreen.MANAGE_WALLETS },
                         onOpenLoans = { currentScreen = AppScreen.LOANS },
                         onOpenReports = {
                             reportsInitialSubTab = 0
@@ -835,6 +846,19 @@ fun MainApp(
                         isSuperAdmin = adminAuthState is AdminAuthState.Authorized,
                         onOpenProfile = { currentScreen = AppScreen.PROFILE },
                         onLogoutConfirmed = { handleLogout() }
+                    )
+
+                    AppScreen.MANAGE_WALLETS -> ManageWalletsScreen(
+                        accounts = accounts,
+                        archivedAccounts = archivedAccounts,
+                        accountBalances = accountBalances,
+                        language = language,
+                        onAddWalletClick = { showAddAccountDialog = true },
+                        onEditWalletClick = { accountToEdit = it },
+                        onArchiveWallet = { viewModel.archiveAccount(it) },
+                        onRestoreWallet = { viewModel.restoreAccount(it) },
+                        onDeleteWallet = { viewModel.deleteAccount(it) },
+                        countLinkedRecords = { id -> viewModel.countLinkedRecordsForAccount(id) }
                     )
 
                     AppScreen.PROFILE -> ProfileScreen(
@@ -949,6 +973,48 @@ fun MainApp(
                     ),
                     onResult = { res ->
                         if (res is com.example.data.repository.TransactionOperationResult.Success) toast?.showSaved(isBn)
+                        onResult(res)
+                    }
+                )
+            }
+        )
+    }
+
+    // Scoped Wallet Send / Receive Sheet (Own Account, Others UID, Family)
+    walletFlowDirection?.let { direction ->
+        WalletSendReceiveSheet(
+            direction = direction,
+            accounts = accounts,
+            accountBalances = accountBalances,
+            language = language,
+            onDismiss = { walletFlowDirection = null },
+            onOwnTransfer = { fromId, toId, amount, date, note, onResult ->
+                viewModel.transferMoney(
+                    fromAccountId = fromId,
+                    toAccountId = toId,
+                    amount = amount,
+                    date = date,
+                    note = note,
+                    onResult = { res ->
+                        if (res is com.example.data.repository.TransactionOperationResult.Success) {
+                            toast?.showSaved(isBn)
+                        }
+                        onResult(res)
+                    }
+                )
+            },
+            onExternalTransaction = { type, amount, accountId, date, note, onResult ->
+                viewModel.addTransaction(
+                    type = type,
+                    amount = amount,
+                    accountId = accountId,
+                    categoryId = null,
+                    date = date,
+                    note = note,
+                    onResult = { res ->
+                        if (res is com.example.data.repository.TransactionOperationResult.Success) {
+                            toast?.showSaved(isBn)
+                        }
                         onResult(res)
                     }
                 )

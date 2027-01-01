@@ -82,7 +82,7 @@ fun AddAccountDialog(
         AccountType.BANK -> Pair("#0D47A1", "account_balance")
         AccountType.BKASH -> Pair("#D12053", "phone_android")
         AccountType.NAGAD -> Pair("#F57C00", "account_balance_wallet")
-        AccountType.OTHER -> Pair("#4527A0", "credit_card")
+        AccountType.OTHER -> Pair("#D97706", "currency_bitcoin")
     }
 
     ModalBottomSheet(
@@ -128,7 +128,7 @@ fun AddAccountDialog(
                         AccountType.BANK -> if (isBn) "ব্যাংক" else "Bank"
                         AccountType.BKASH -> "bKash"
                         AccountType.NAGAD -> "Nagad"
-                        AccountType.OTHER -> if (isBn) "অন্যান্য" else "Other"
+                        AccountType.OTHER -> if (isBn) "ক্রিপ্টো" else "Crypto"
                     }
                     FilterChip(
                         selected = type == selectedType,
@@ -148,7 +148,7 @@ fun AddAccountDialog(
                     errorMessage = null
                 },
                 label = { Text("${Strings.accountName(language)} (English)") },
-                placeholder = { Text("e.g. Dutch Bangla Bank, Rocket") },
+                placeholder = { Text("e.g. Dutch Bangla Bank, Binance") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("account_name_en")
             )

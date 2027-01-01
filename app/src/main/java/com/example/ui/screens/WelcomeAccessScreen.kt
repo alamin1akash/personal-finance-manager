@@ -113,7 +113,7 @@ private val VaultTeal = Color(0xFF0D9488)
 private val VaultTextPrimary = Color(0xFFF3F8FA)
 private val VaultTextMuted = Color(0xFF96ABB8)
 private val VaultError = Color(0xFFFF6B6B)
-private val VaultLoveRed = Color(0xFFFF4D6D)
+private val VaultLoveRed = Color(0xFFEF233C)
 private val SignatureScriptFont = FontFamily(
     Font(R.font.dancing_script, FontWeight.Bold)
 )
@@ -730,7 +730,7 @@ fun WelcomeAccessScreen(
             val signatureText = remember {
                 buildAnnotatedString {
                     append("made by alamin")
-                    appendInlineContent("heart_flourish", "♡")
+                    appendInlineContent("heart_flourish", "♥")
                 }
             }
             val signatureInlineContent = remember {
@@ -749,7 +749,7 @@ fun WelcomeAccessScreen(
                             val w = size.width
                             val h = size.height
                             // Matched to lowercase 'alamin' x-height & baseline with zero visual break
-                            val path = Path().apply {
+                            val leadInPath = Path().apply {
                                 // Start flush with the cursive exit tail of 'n'
                                 moveTo(-1.dp.toPx(), h * 0.90f)
                                 // Delicate lead-in curve rising into the left side of the heart
@@ -758,6 +758,9 @@ fun WelcomeAccessScreen(
                                     w * 0.24f, h * 0.72f,
                                     w * 0.26f, h * 0.56f
                                 )
+                            }
+                            val heartPath = Path().apply {
+                                moveTo(w * 0.26f, h * 0.56f)
                                 // Left upper lobe matching lowercase x-height (~0.34f..0.44f)
                                 cubicTo(
                                     w * 0.28f, h * 0.34f,
@@ -782,20 +785,33 @@ fun WelcomeAccessScreen(
                                     w * 0.22f, h * 0.76f,
                                     w * 0.26f, h * 0.56f
                                 )
+                                close()
                             }
                             drawPath(
-                                path = path,
+                                path = leadInPath,
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        VaultTextPrimary.copy(alpha = 0.88f),
-                                        VaultTextPrimary.copy(alpha = 0.80f),
-                                        VaultLoveRed.copy(alpha = 0.88f)
+                                        VaultTextPrimary.copy(alpha = 0.82f),
+                                        VaultLoveRed
                                     ),
-                                    start = Offset(0f, h * 0.9f),
-                                    end = Offset(w, h * 0.38f)
+                                    start = Offset(-1.dp.toPx(), h * 0.90f),
+                                    end = Offset(w * 0.26f, h * 0.56f)
                                 ),
                                 style = Stroke(
                                     width = 1.15.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                            drawPath(
+                                path = heartPath,
+                                color = VaultLoveRed.copy(alpha = 0.92f)
+                            )
+                            drawPath(
+                                path = heartPath,
+                                color = VaultLoveRed,
+                                style = Stroke(
+                                    width = 1.1.dp.toPx(),
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round
                                 )

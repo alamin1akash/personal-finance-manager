@@ -24,6 +24,9 @@ interface FinanceDao {
     @Query("SELECT * FROM accounts WHERE isArchived = 0 ORDER BY id ASC")
     fun getAllAccounts(): Flow<List<Account>>
 
+    @Query("SELECT * FROM accounts WHERE isArchived = 1 ORDER BY id ASC")
+    fun getArchivedAccounts(): Flow<List<Account>>
+
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun getAccountById(id: Long): Account?
 

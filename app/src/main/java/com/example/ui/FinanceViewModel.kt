@@ -125,6 +125,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     val allAccounts: StateFlow<List<Account>> = repository.allAccounts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val archivedAccounts: StateFlow<List<Account>> = repository.archivedAccounts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val allCategories: StateFlow<List<Category>> = repository.allCategories
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -530,6 +533,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun archiveAccount(account: Account) {
         viewModelScope.launch {
             repository.archiveAccount(account)
+        }
+    }
+
+    fun restoreAccount(account: Account) {
+        viewModelScope.launch {
+            repository.restoreAccount(account)
         }
     }
 

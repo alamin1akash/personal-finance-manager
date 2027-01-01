@@ -68,6 +68,7 @@ class FinanceRepository(
 ) {
 
     val allAccounts: Flow<List<Account>> = dao.getAllAccounts()
+    val archivedAccounts: Flow<List<Account>> = dao.getArchivedAccounts()
     val allCategories: Flow<List<Category>> = dao.getAllCategories()
     val allTransactions: Flow<List<Transaction>> = dao.getAllTransactions()
     val allLoans: Flow<List<Loan>> = dao.getAllLoans()
@@ -201,6 +202,11 @@ class FinanceRepository(
     suspend fun archiveAccount(account: Account) = runAtomic {
         dao.updateAccount(account.copy(isArchived = true))
         enqueueOutbox("ACCOUNT", account.id, "UPSERT", "ARCHIVE ${account.name}")
+    }
+
+    suspend fun restoreAccount(account: Account) = runAtomic {
+        dao.updateAccount(account.copy(isArchived = false))
+        enqueueOutbox("ACCOUNT", account.id, "UPSERT", "RESTORE ${account.name}")
     }
 
     suspend fun countLinkedRecordsForAccount(accountId: Long): Int {

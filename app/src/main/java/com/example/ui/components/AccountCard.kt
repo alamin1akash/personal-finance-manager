@@ -61,7 +61,7 @@ fun AccountItemCard(
         AccountType.BANK -> if (isBn) "ব্যাংক হিসাব" else "Bank Account"
         AccountType.BKASH -> "bKash"
         AccountType.NAGAD -> "Nagad"
-        AccountType.OTHER -> if (isBn) "ওয়ালেট" else "Wallet"
+        AccountType.OTHER -> if (isBn) "ক্রিপ্টো ওয়ালেট" else "Crypto Wallet"
     }
     val subtitle = buildString {
         append(subtitleOverride ?: defaultTypeLabel)

@@ -48,6 +48,7 @@ object WalletHierarchyHelper {
         val text = "${account.name} ${account.nameBn} ${account.senderKeywords}".lowercase()
         return when {
             isCryptoText(text) -> WalletCategory.CRYPTO
+            account.type == AccountType.OTHER -> WalletCategory.CRYPTO
             account.type == AccountType.CASH -> WalletCategory.CASH
             account.type == AccountType.BKASH || account.type == AccountType.NAGAD || isMfsText(text) -> WalletCategory.MFS
             account.type == AccountType.BANK -> WalletCategory.BANK

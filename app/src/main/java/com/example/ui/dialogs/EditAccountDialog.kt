@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Savings
@@ -62,6 +63,7 @@ private val ACCOUNT_COLORS = listOf(
 private val ACCOUNT_ICONS = listOf(
     "account_balance" to Icons.Default.AccountBalance,
     "wallet" to Icons.Default.AccountBalanceWallet,
+    "currency_bitcoin" to Icons.Default.CurrencyBitcoin,
     "phone_android" to Icons.Default.PhoneAndroid,
     "credit_card" to Icons.Default.CreditCard,
     "savings" to Icons.Default.Savings,
@@ -179,7 +181,7 @@ fun EditAccountDialog(
                                         AccountType.CASH -> if (isBn) "ক্যাশ" else "Cash"
                                         AccountType.BKASH -> "bKash"
                                         AccountType.NAGAD -> "Nagad"
-                                        AccountType.OTHER -> if (isBn) "অন্যান্য" else "Other"
+                                        AccountType.OTHER -> if (isBn) "ক্রিপ্টো" else "Crypto"
                                     }
                                 )
                             }

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LaptopMac
@@ -52,6 +53,7 @@ object IconHelper {
             "savings" -> Icons.Default.Savings
             "swap_horiz" -> Icons.Default.SwapHoriz
             "credit_card" -> Icons.Default.CreditCard
+            "currency_bitcoin", "crypto", "bitcoin" -> Icons.Default.CurrencyBitcoin
             "group" -> Icons.Default.Group
             else -> Icons.Default.Category
         }

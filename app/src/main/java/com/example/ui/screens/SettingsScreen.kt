@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
@@ -89,10 +90,13 @@ fun SettingsScreen(
     isListenerGranted: Boolean,
     pendingReviewCount: Int,
     upcomingBillsCount: Int = 0,
+    activeWalletsCount: Int = 0,
+    archivedWalletsCount: Int = 0,
     updateAvailable: Boolean = false,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleHideBalances: () -> Unit,
+    onOpenManageWallets: () -> Unit = {},
     onOpenLoans: () -> Unit,
     onOpenReports: () -> Unit = {},
     onOpenBudgets: () -> Unit,
@@ -321,6 +325,21 @@ fun SettingsScreen(
                 title = if (isBn) "ফাইন্যান্স টুলস" else "Finance Tools",
                 icon = Icons.Default.PieChart
             ) {
+                SettingsRowItem(
+                    icon = Icons.Default.AccountBalanceWallet,
+                    iconTint = EmeraldPrimary,
+                    title = if (isBn) "ওয়ালেট ব্যবস্থাপনা" else "Manage Wallets",
+                    subtitle = if (isBn) {
+                        val archSuffix = if (archivedWalletsCount > 0) " • ${CurrencyFormatter.toBengaliDigits(archivedWalletsCount.toString())} আর্কাইভ" else ""
+                        "যোগ, সম্পাদনা, আর্কাইভ বা মুছুন (${CurrencyFormatter.toBengaliDigits(activeWalletsCount.toString())} সক্রিয়$archSuffix)"
+                    } else {
+                        val archSuffix = if (archivedWalletsCount > 0) " • $archivedWalletsCount archived" else ""
+                        "Add, edit, archive or remove wallets ($activeWalletsCount active$archSuffix)"
+                    },
+                    onClick = onOpenManageWallets,
+                    testTag = "settings_open_manage_wallets"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsRowItem(
                     icon = Icons.Default.EventRepeat,
                     iconTint = LoanOrange,

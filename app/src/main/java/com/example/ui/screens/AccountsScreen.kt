@@ -25,21 +25,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
@@ -65,10 +64,10 @@ import com.example.ui.theme.BankBlue
 import com.example.ui.theme.BKashPink
 import com.example.ui.theme.CashGreen
 import com.example.ui.theme.CryptoGold
+import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
-import com.example.util.Strings
 
 @Composable
 fun AccountsScreen(
@@ -77,8 +76,8 @@ fun AccountsScreen(
     totalBalance: Double,
     allTransactions: List<Transaction> = emptyList(),
     language: AppLanguage,
-    onAddAccountClick: () -> Unit,
-    onTransferClick: () -> Unit,
+    onSendClick: () -> Unit,
+    onReceiveClick: () -> Unit,
     onAccountClick: (Account) -> Unit,
     hideBalances: Boolean = false,
     onToggleHideBalances: (() -> Unit)? = null,
@@ -117,42 +116,51 @@ fun AccountsScreen(
             )
         }
 
-        // 2. Primary Action Buttons (Transfer + Add Account)
+        // 2. Primary Action Buttons (Send + Receive; Add Wallet lives in Settings → Manage Wallets)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = onTransferClick,
+                    onClick = onSendClick,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("accounts_transfer_button"),
+                        .testTag("accounts_send_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = TransferBlue),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = Strings.transfer(language),
+                        text = if (isBn) "সেন্ড" else "Send",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
 
-                OutlinedButton(
-                    onClick = onAddAccountClick,
+                Button(
+                    onClick = onReceiveClick,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("accounts_add_account_button"),
+                        .testTag("accounts_receive_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = IncomeGreen),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.CallReceived,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = Strings.addAccount(language),
+                        text = if (isBn) "রিসিভ" else "Receive",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -267,8 +275,7 @@ fun AccountsScreen(
                 onToggleExpand = {
                     expandedState[catSummary.category] = !isExpanded
                 },
-                onAccountClick = onAccountClick,
-                onAddAccountClick = onAddAccountClick
+                onAccountClick = onAccountClick
             )
         }
     }
@@ -283,8 +290,7 @@ private fun WalletCategorySection(
     hideBalances: Boolean,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
-    onAccountClick: (Account) -> Unit,
-    onAddAccountClick: () -> Unit
+    onAccountClick: (Account) -> Unit
 ) {
     val (accent, icon) = categoryStyle(summary.category)
     val categoryTitle = WalletHierarchyHelper.categoryLabel(summary.category, isBn)
@@ -383,40 +389,23 @@ private fun WalletCategorySection(
         ) {
             if (summary.providers.isEmpty()) {
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onAddAccountClick),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
-                    val hint = when (summary.category) {
-                        WalletCategory.CASH -> if (isBn) "ক্যাশ ওয়ালেট যোগ করতে ট্যাপ করুন" else "Tap to add a Cash wallet"
-                        WalletCategory.BANK -> if (isBn) "Eastern, Pubali, NRBC বা City ব্যাংক যোগ করুন" else "Add Eastern, Pubali, NRBC, City or custom bank"
-                        WalletCategory.MFS -> if (isBn) "bKash, Nagad বা Rocket যোগ করুন" else "Add bKash, Nagad, Rocket or custom MFS"
-                        WalletCategory.CRYPTO -> if (isBn) "Binance, Bybit বা কাস্টম ক্রিপ্টো ওয়ালেট যোগ করুন" else "Add Binance, Bybit or custom crypto wallet"
+                    val hint = if (isBn) {
+                        "এই ক্যাটাগরিতে কোনো ওয়ালেট নেই। সেটিংস → ওয়ালেট ব্যবস্থাপনা থেকে যোগ করুন।"
+                    } else {
+                        "No wallets in this category yet. Add one from Settings → Manage Wallets."
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = hint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = Strings.addAccount(language),
-                            tint = accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -244,7 +244,7 @@ fun AccountDetailsDialog(
                                 AccountType.CASH -> if (isBn) "ক্যাশ ওয়ালেট" else "Cash Wallet"
                                 AccountType.BKASH -> "bKash"
                                 AccountType.NAGAD -> "Nagad"
-                                AccountType.OTHER -> if (isBn) "অন্যান্য ওয়ালেট" else "Other Wallet"
+                                AccountType.OTHER -> if (isBn) "ক্রিপ্টো ওয়ালেট" else "Crypto Wallet"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
