@@ -116,6 +116,7 @@ fun TransactionsScreen(
 
     // Dialog states
     var showDateRangeDialog by remember { mutableStateOf(false) }
+    var showAdvancedFilters by remember { mutableStateOf(false) }
     var transactionToDelete by remember { mutableStateOf<TransactionDetail?>(null) }
     var selectedTransactionForInvoice by remember { mutableStateOf<TransactionDetail?>(null) }
 
@@ -348,7 +349,10 @@ fun TransactionsScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Type Filter & Date Range Bar
+            val advancedFilterCount = (if (selectedCategoryIdFilter != null) 1 else 0) +
+                (if (selectedAccountIdFilter != null) 1 else 0)
+
+            // 2. Primary Filter Bar (Filters toggle + Type + Date Range)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -356,6 +360,23 @@ fun TransactionsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                FilterChip(
+                    selected = showAdvancedFilters || advancedFilterCount > 0,
+                    onClick = { showAdvancedFilters = !showAdvancedFilters },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.FilterAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = {
+                        val suffix = if (advancedFilterCount > 0) " ($advancedFilterCount)" else ""
+                        Text((if (isBn) "ফিল্টার" else "Filters") + suffix)
+                    },
+                    modifier = Modifier.testTag("toggle_advanced_filters_chip")
+                )
+
                 // Type: All
                 FilterChip(
                     selected = selectedTypeFilter == null,
@@ -430,9 +451,7 @@ fun TransactionsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // 3. Category Filter Chips (Horizontal Scroll)
+            // 3. Collapsible Advanced Filters Card (Category & Account)
             val filteredCategories = remember(categories, selectedTypeFilter) {
                 when (selectedTypeFilter) {
                     TransactionType.INCOME -> categories.filter { it.type == com.example.data.model.CategoryType.INCOME }
@@ -441,76 +460,100 @@ fun TransactionsScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // All Categories chip
-                FilterChip(
-                    selected = selectedCategoryIdFilter == null,
-                    onClick = { selectedCategoryIdFilter = null },
-                    label = { Text(Strings.allCategories(language)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Category,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+            AnimatedVisibility(visible = showAdvancedFilters || advancedFilterCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isBn) "ক্যাটাগরি" else "Category",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    },
-                    modifier = Modifier.testTag("filter_category_all")
-                )
-
-                // Specific Category chips
-                filteredCategories.forEach { cat ->
-                    val isCatSelected = selectedCategoryIdFilter == cat.id
-                    FilterChip(
-                        selected = isCatSelected,
-                        onClick = {
-                            selectedCategoryIdFilter = if (isCatSelected) null else cat.id
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = IconHelper.getIcon(cat.iconName),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = selectedCategoryIdFilter == null,
+                                onClick = { selectedCategoryIdFilter = null },
+                                label = { Text(Strings.allCategories(language)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Category,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                modifier = Modifier.testTag("filter_category_all")
                             )
-                        },
-                        label = { Text(if (isBn) cat.nameBn else cat.name) },
-                        modifier = Modifier.testTag("filter_category_${cat.id}")
-                    )
-                }
-            }
 
-            Spacer(modifier = Modifier.height(6.dp))
+                            filteredCategories.forEach { cat ->
+                                val isCatSelected = selectedCategoryIdFilter == cat.id
+                                FilterChip(
+                                    selected = isCatSelected,
+                                    onClick = {
+                                        selectedCategoryIdFilter = if (isCatSelected) null else cat.id
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = IconHelper.getIcon(cat.iconName),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = { Text(if (isBn) cat.nameBn else cat.name) },
+                                    modifier = Modifier.testTag("filter_category_${cat.id}")
+                                )
+                            }
+                        }
 
-            // 4. Account Filter Chips & Active Filter Indicator Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = selectedAccountIdFilter == null,
-                    onClick = { selectedAccountIdFilter = null },
-                    label = { Text(Strings.allAccounts(language)) },
-                    modifier = Modifier.testTag("filter_account_all")
-                )
+                        Text(
+                            text = if (isBn) "অ্যাকাউন্ট" else "Account",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = selectedAccountIdFilter == null,
+                                onClick = { selectedAccountIdFilter = null },
+                                label = { Text(Strings.allAccounts(language)) },
+                                modifier = Modifier.testTag("filter_account_all")
+                            )
 
-                accounts.forEach { acc ->
-                    val isAccSelected = selectedAccountIdFilter == acc.id
-                    FilterChip(
-                        selected = isAccSelected,
-                        onClick = {
-                            selectedAccountIdFilter = if (isAccSelected) null else acc.id
-                        },
-                        label = { Text(if (isBn) acc.nameBn else acc.name) },
-                        modifier = Modifier.testTag("filter_account_${acc.id}")
-                    )
+                            accounts.forEach { acc ->
+                                val isAccSelected = selectedAccountIdFilter == acc.id
+                                FilterChip(
+                                    selected = isAccSelected,
+                                    onClick = {
+                                        selectedAccountIdFilter = if (isAccSelected) null else acc.id
+                                    },
+                                    label = { Text(if (isBn) acc.nameBn else acc.name) },
+                                    modifier = Modifier.testTag("filter_account_${acc.id}")
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -209,7 +210,7 @@ fun LoansScreen(
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isLent) LoanOrange else Color.Transparent)
                         .clickable { selectedTypeTab = LoanType.LENT }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -226,7 +227,7 @@ fun LoansScreen(
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (!isLent) Color(0xFF512DA8) else Color.Transparent)
                         .clickable { selectedTypeTab = LoanType.BORROWED }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -302,7 +303,7 @@ fun LoansScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Loan List
+            // Loan List (grouped Active vs Settled)
             if (filteredLoans.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -310,34 +311,94 @@ fun LoansScreen(
                         .padding(bottom = 60.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background((if (isLent) LoanOrange else Color(0xFF512DA8)).copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Handshake,
+                                contentDescription = null,
+                                tint = if (isLent) LoanOrange else Color(0xFF512DA8),
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
                         Text(
                             text = if (isBn) "কোনো ধার বা ঋণ নেই" else "No loans or debts recorded",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = if (isBn) "নতুন ঋণ বা ধার যোগ করতে + চাপুন" else "Tap + to add money lent or borrowed",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             } else {
+                val activeLoans = filteredLoans.filter { it.status != LoanStatus.SETTLED }
+                val settledLoans = filteredLoans.filter { it.status == LoanStatus.SETTLED }
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredLoans) { loan ->
-                        LoanCard(
-                            loan = loan,
-                            language = language,
-                            onClick = { onLoanClick(loan) },
-                            onPaymentClick = { onPaymentClick(loan) },
-                            onDelete = { onDeleteLoan(loan) }
-                        )
+                    if (activeLoans.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = if (isBn) {
+                                    "চলমান (${CurrencyFormatter.toBengaliDigits(activeLoans.size.toString())})"
+                                } else {
+                                    "Active (${activeLoans.size})"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 2.dp)
+                            )
+                        }
+                        items(activeLoans, key = { it.id }) { loan ->
+                            LoanCard(
+                                loan = loan,
+                                language = language,
+                                onClick = { onLoanClick(loan) },
+                                onPaymentClick = { onPaymentClick(loan) },
+                                onDelete = { onDeleteLoan(loan) }
+                            )
+                        }
+                    }
+
+                    if (settledLoans.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = if (isBn) {
+                                    "পরিশোধিত (${CurrencyFormatter.toBengaliDigits(settledLoans.size.toString())})"
+                                } else {
+                                    "Settled (${settledLoans.size})"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = IncomeGreen,
+                                modifier = Modifier.padding(start = 2.dp, top = if (activeLoans.isNotEmpty()) 6.dp else 0.dp)
+                            )
+                        }
+                        items(settledLoans, key = { it.id }) { loan ->
+                            LoanCard(
+                                loan = loan,
+                                language = language,
+                                onClick = { onLoanClick(loan) },
+                                onPaymentClick = { onPaymentClick(loan) },
+                                onDelete = { onDeleteLoan(loan) }
+                            )
+                        }
                     }
                 }
             }

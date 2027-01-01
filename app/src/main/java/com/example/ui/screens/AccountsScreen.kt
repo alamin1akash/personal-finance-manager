@@ -37,7 +37,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -162,7 +161,7 @@ fun AccountsScreen(
             }
         }
 
-        // 3. Combined Balance Summary Card (Exact Poysha across all 4 categories)
+        // 3. Compact 2x2 Combined Balance Overview (tap any tile to toggle its section)
         item {
             Card(
                 modifier = Modifier
@@ -175,55 +174,84 @@ fun AccountsScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (isBn) "ক্যাটাগরি-ভিত্তিক মোট ব্যালেন্স" else "Combined Balance by Category",
+                        text = if (isBn) "ক্যাটাগরি সারসংক্ষেপ" else "Quick Overview",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    overview.categories.forEachIndexed { idx, summary ->
-                        val (accent, icon) = categoryStyle(summary.category)
+                    overview.categories.chunked(2).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
+                            rowItems.forEach { summary ->
+                                val (accent, icon) = categoryStyle(summary.category)
+                                val currentlyExpanded = expandedState[summary.category] ?: true
+                                Row(
                                     modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(accent.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(accent.copy(alpha = 0.08f))
+                                        .clickable {
+                                            expandedState[summary.category] = !currentlyExpanded
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${WalletHierarchyHelper.categoryLabel(summary.category, isBn)} (${summary.accounts.size})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (hideBalances) "৳ ••••" else Money.formatPoysha(summary.totalPoysha, isBn),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${WalletHierarchyHelper.categoryLabel(summary.category, isBn)} (${summary.accounts.size})",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
-                            Text(
-                                text = if (hideBalances) "৳ ••••" else Money.formatPoysha(summary.totalPoysha, isBn),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        if (idx < overview.categories.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
             }
+        }
+
+        // Section Label above accordion list
+        item {
+            Text(
+                text = if (isBn) "ক্যাটাগরি অনুযায়ী ওয়ালেট" else "Wallets by Category",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
         }
 
         // 4. Hierarchical Expandable Wallet Categories

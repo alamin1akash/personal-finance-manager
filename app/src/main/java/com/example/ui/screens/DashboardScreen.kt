@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -355,6 +356,11 @@ fun DashboardScreen(
         // 4. Cash / Bank / MFS / Crypto Breakdown Grid (2x2)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardSectionHeader(
+                    title = if (isBn) "ব্যালেন্সের বিবরণ" else "Balance Breakdown",
+                    actionLabel = Strings.viewAll(language),
+                    onAction = onViewAccounts
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -423,13 +429,20 @@ fun DashboardScreen(
 
         // 5. Monthly Financial Summary (preserves exclusive Income / Expense toggle)
         item {
-            MonthlyIncomeExpenseRow(
-                income = monthlySummary.income,
-                expense = monthlySummary.expense,
-                netSavings = monthlySummary.netSavings,
-                language = language,
-                hideValues = hideBalances
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardSectionHeader(
+                    title = Strings.thisMonth(language),
+                    actionLabel = Strings.viewReports(language),
+                    onAction = onViewReportsClick
+                )
+                MonthlyIncomeExpenseRow(
+                    income = monthlySummary.income,
+                    expense = monthlySummary.expense,
+                    netSavings = monthlySummary.netSavings,
+                    language = language,
+                    hideValues = hideBalances
+                )
+            }
         }
 
         // 6. Income vs Expense Comparison Chart (real DB totals)
@@ -481,149 +494,79 @@ fun DashboardScreen(
             }
         }
 
-        // 8. Loan / Debt Summary Shortcut Banner
+        // 8. Grouped Hub & Tools Card (Loans, Recurring Bills, Family Hub)
         item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onViewLoans)
-                    .testTag("dashboard_loans_banner"),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(LoanOrange.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Handshake,
-                                contentDescription = null,
-                                tint = LoanOrange,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = Strings.loansAndDebts(language),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            if (loanMetrics.totalLentRemaining > 0 || loanMetrics.totalBorrowedRemaining > 0) {
-                                Row {
-                                    if (loanMetrics.totalLentRemaining > 0) {
-                                        val valText = if (hideBalances) "••••" else CurrencyFormatter.formatCompact(loanMetrics.totalLentRemaining, isBn)
-                                        Text(
-                                            text = "${if (isBn) "পাওনা" else "Lent"}: $valText",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = IncomeGreen,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                    if (loanMetrics.totalLentRemaining > 0 && loanMetrics.totalBorrowedRemaining > 0) {
-                                        Text(text = "  •  ", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    if (loanMetrics.totalBorrowedRemaining > 0) {
-                                        val valText = if (hideBalances) "••••" else CurrencyFormatter.formatCompact(loanMetrics.totalBorrowedRemaining, isBn)
-                                        Text(
-                                            text = "${if (isBn) "দেনা" else "Borrowed"}: $valText",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LoanOrange,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    text = if (isBn) "ধার দেওয়া ও ঋণ নেওয়ার হিসাব দেখুন" else "Track lent & borrowed money",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // 8b. Family Hub Quick Shortcut Card
-        if (onOpenFamily != null) {
-            item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DashboardSectionHeader(
+                    title = if (isBn) "টুলস ও হাব" else "Hub & Tools"
+                )
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenFamily)
-                        .testTag("dashboard_family_banner"),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Group,
-                                    contentDescription = if (isBn) "ফ্যামিলি হাব" else "Family Hub",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = if (isBn) "ফ্যামিলি হাব" else "Family Hub",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (isBn) {
-                                        "শেয়ার্ড ওয়ালেট, অনুমতি ও সদস্যদের থিম দেখুন"
-                                    } else {
-                                        "Shared wallets, permissions & member card themes"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                    Column {
+                        // Loans & Debts row
+                        val loanSubtitle = if (loanMetrics.totalLentRemaining > 0 || loanMetrics.totalBorrowedRemaining > 0) {
+                            buildList {
+                                if (loanMetrics.totalLentRemaining > 0) {
+                                    val valText = if (hideBalances) "••••" else CurrencyFormatter.formatCompact(loanMetrics.totalLentRemaining, isBn)
+                                    add("${if (isBn) "পাওনা" else "Lent"}: $valText")
+                                }
+                                if (loanMetrics.totalBorrowedRemaining > 0) {
+                                    val valText = if (hideBalances) "••••" else CurrencyFormatter.formatCompact(loanMetrics.totalBorrowedRemaining, isBn)
+                                    add("${if (isBn) "দেনা" else "Borrowed"}: $valText")
+                                }
+                            }.joinToString(" • ")
+                        } else {
+                            if (isBn) "ধার দেওয়া ও ঋণ নেওয়ার হিসাব দেখুন" else "Track lent & borrowed money"
                         }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        DashboardHubRow(
+                            icon = Icons.Default.Handshake,
+                            accent = LoanOrange,
+                            title = Strings.loansAndDebts(language),
+                            subtitle = loanSubtitle,
+                            onClick = onViewLoans,
+                            testTag = "dashboard_loans_banner"
                         )
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+
+                        // Recurring Bills & EMI row
+                        DashboardHubRow(
+                            icon = Icons.Default.EventRepeat,
+                            accent = MaterialTheme.colorScheme.primary,
+                            title = if (isBn) "পুনরাবৃত্ত বিল ও EMI" else "Recurring Bills & EMI",
+                            subtitle = if (upcomingBillsCount > 0) {
+                                if (isBn) "${CurrencyFormatter.toBengaliDigits(upcomingBillsCount.toString())}টি বিল বাকি আছে"
+                                else "$upcomingBillsCount bill(s) due soon"
+                            } else {
+                                if (isBn) "মাসিক ভাড়া, ইউটিলিটি ও কিস্তির রিমাইন্ডার"
+                                else "Scheduled rent, utilities & EMI reminders"
+                            },
+                            onClick = onOpenRecurringBills,
+                            testTag = "dashboard_hub_recurring_bills"
+                        )
+
+                        if (onOpenFamily != null) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+                            DashboardHubRow(
+                                icon = Icons.Default.Group,
+                                accent = TransferBlue,
+                                title = if (isBn) "ফ্যামিলি হাব" else "Family Hub",
+                                subtitle = if (isBn) "শেয়ার্ড ওয়ালেট, সদস্য ও অ্যালাউন্স" else "Shared wallets, members & allowances",
+                                onClick = onOpenFamily,
+                                testTag = "dashboard_family_banner"
+                            )
+                        }
                     }
                 }
             }
@@ -797,6 +740,95 @@ private fun BalanceCategoryTile(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DashboardSectionHeader(
+    title: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(actionLabel, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardHubRow(
+    icon: ImageVector,
+    accent: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

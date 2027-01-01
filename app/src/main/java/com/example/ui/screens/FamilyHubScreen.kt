@@ -155,9 +155,9 @@ fun FamilyHubScreen(
     var conflictToReview by remember { mutableStateOf<SyncOutboxItem?>(null) }
 
     val tabs = if (isBn) {
-        listOf("ড্যাশবোর্ড", "রিপোর্ট ও খরচ", "সদস্য", "অনুমতি", "অ্যালাউন্স", "সিঙ্ক ও অ্যাকাউন্ট", "ডিভাইস")
+        listOf("ড্যাশবোর্ড", "রিপোর্ট", "সদস্য", "অনুমতি", "অ্যালাউন্স", "অ্যাকাউন্ট", "ডিভাইস")
     } else {
-        listOf("Dashboard", "Reports", "Members", "Permissions", "Allowances", "Sync & Auth", "Devices")
+        listOf("Dashboard", "Reports", "Members", "Permissions", "Allowances", "Account", "Devices")
     }
     val activeGroup = familyGroups.firstOrNull { it.id == activeGroupId }
     val signedInMasked = (authState as? AuthUiState.SignedIn)?.phoneMasked.orEmpty()
@@ -317,12 +317,21 @@ fun FamilyHubScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val pendingAllowancesCount = allAllowances.count { it.status == AllowanceRequestStatus.PENDING } +
+                    allMoneyRequests.count {
+                        it.status == MoneyRequestStatus.PENDING || it.status == MoneyRequestStatus.PARTIALLY_APPROVED
+                    }
                 tabs.forEachIndexed { idx, label ->
                     FilterChip(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
                         label = {
-                            val badge = if (idx == 6 && conflicts.isNotEmpty()) " (${conflicts.size})" else ""
+                            val badge = when (idx) {
+                                2 -> if (pendingInvitesCount > 0) " ($pendingInvitesCount)" else ""
+                                4 -> if (pendingAllowancesCount > 0) " ($pendingAllowancesCount)" else ""
+                                5 -> if (conflicts.isNotEmpty()) " (${conflicts.size})" else ""
+                                else -> ""
+                            }
                             Text(label + badge)
                         },
                         modifier = Modifier.testTag("family_tab_$idx")

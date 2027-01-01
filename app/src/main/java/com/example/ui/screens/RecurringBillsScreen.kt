@@ -287,7 +287,14 @@ fun RecurringBillsScreen(
                     }
                 }
             } else {
-                items(bills, key = { it.id }) { bill ->
+                val nowMs = System.currentTimeMillis()
+                val dueSoonBills = bills.filter { it.isActive && it.daysUntilDue(nowMs) <= it.reminderDaysBefore }
+                    .sortedBy { it.nextDueDateMillis }
+                val upcomingBills = bills.filter { it.isActive && it.daysUntilDue(nowMs) > it.reminderDaysBefore }
+                    .sortedBy { it.nextDueDateMillis }
+                val pausedBills = bills.filter { !it.isActive }
+
+                val renderBillCard: @androidx.compose.runtime.Composable (RecurringBill) -> Unit = { bill ->
                     val account = accountMap[bill.accountId]
                     val category = bill.categoryId?.let { categoryMap[it] }
                     RecurringBillCard(
@@ -321,6 +328,57 @@ fun RecurringBillsScreen(
                         onEdit = { billToEdit = bill },
                         onDelete = { billToDelete = bill }
                     )
+                }
+
+                if (dueSoonBills.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = if (isBn) {
+                                "আসন্ন / বাকি (${CurrencyFormatter.toBengaliDigits(dueSoonBills.size.toString())})"
+                            } else {
+                                "Due & Overdue (${dueSoonBills.size})"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = LoanOrange,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                    }
+                    items(dueSoonBills, key = { it.id }) { bill -> renderBillCard(bill) }
+                }
+
+                if (upcomingBills.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = if (isBn) {
+                                "পরবর্তী বিল (${CurrencyFormatter.toBengaliDigits(upcomingBills.size.toString())})"
+                            } else {
+                                "Upcoming (${upcomingBills.size})"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 2.dp, top = if (dueSoonBills.isNotEmpty()) 6.dp else 0.dp)
+                        )
+                    }
+                    items(upcomingBills, key = { it.id }) { bill -> renderBillCard(bill) }
+                }
+
+                if (pausedBills.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = if (isBn) {
+                                "বিরত রাখা বিল (${CurrencyFormatter.toBengaliDigits(pausedBills.size.toString())})"
+                            } else {
+                                "Paused (${pausedBills.size})"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp, top = if (dueSoonBills.isNotEmpty() || upcomingBills.isNotEmpty()) 6.dp else 0.dp)
+                        )
+                    }
+                    items(pausedBills, key = { it.id }) { bill -> renderBillCard(bill) }
                 }
             }
         }
