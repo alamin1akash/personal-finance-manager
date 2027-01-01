@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
@@ -607,22 +609,111 @@ fun TransactionsScreen(
                         }
                     } else {
                         // Truly empty database
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = Strings.noTransactions(language),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = if (isBn) "লেনদেন যুক্ত করতে নিচের + বোতাম চাপুন" else "Tap the + button to add a transaction",
+                                text = if (isBn) "লেনদেন যুক্ত করতে নিচের + বোতাম চাপুন" else "Record your first income, expense, or transfer",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onAddTransactionClick,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.testTag("transactions_empty_add_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (isBn) "লেনদেন যোগ করুন" else "Add Transaction")
+                            }
                         }
                     }
                 }
             } else {
+                val filteredTotals = remember(filteredTransactions) {
+                    LedgerEngine.calculatePeriodTotalsPoysha(filteredTransactions.map { it.transaction })
+                }
+                val filteredNet = Money.fromPoysha(filteredTotals.netSavingsPoysha)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .testTag("transactions_filtered_summary_strip")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isBn) {
+                                "${CurrencyFormatter.toBengaliDigits(filteredTransactions.size.toString())}টি লেনদেন"
+                            } else {
+                                "${filteredTransactions.size} items"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "+${CurrencyFormatter.formatCompact(Money.fromPoysha(filteredTotals.incomePoysha), isBn)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = IncomeGreen,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "-${CurrencyFormatter.formatCompact(Money.fromPoysha(filteredTotals.expensePoysha), isBn)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ExpenseRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${if (filteredNet >= 0) "+" else ""}${CurrencyFormatter.formatCompact(filteredNet, isBn)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (filteredNet >= 0) MaterialTheme.colorScheme.primary else ExpenseRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()

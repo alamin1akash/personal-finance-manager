@@ -12,6 +12,7 @@ import com.example.data.model.Category
 import com.example.data.model.CategoryType
 import com.example.data.model.Loan
 import com.example.data.model.LoanPayment
+import com.example.data.model.RecurringBill
 import com.example.data.model.SavingsGoal
 import com.example.data.model.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -251,6 +252,25 @@ interface FinanceDao {
 
     @Query("DELETE FROM categories")
     suspend fun deleteAllCategories()
+
+    // Recurring Bills & EMI Reminders
+    @Query("SELECT * FROM recurring_bills ORDER BY isActive DESC, nextDueDateMillis ASC, id DESC")
+    fun getAllRecurringBills(): Flow<List<RecurringBill>>
+
+    @Query("SELECT * FROM recurring_bills WHERE isActive = 1 ORDER BY nextDueDateMillis ASC")
+    suspend fun getActiveRecurringBillsSnapshot(): List<RecurringBill>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecurringBill(bill: RecurringBill): Long
+
+    @Update
+    suspend fun updateRecurringBill(bill: RecurringBill)
+
+    @Delete
+    suspend fun deleteRecurringBill(bill: RecurringBill)
+
+    @Query("DELETE FROM recurring_bills")
+    suspend fun deleteAllRecurringBills()
 
     @Query("DELETE FROM accounts")
     suspend fun deleteAllAccounts()

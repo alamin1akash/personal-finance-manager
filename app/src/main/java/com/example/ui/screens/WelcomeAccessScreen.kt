@@ -26,11 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -52,7 +52,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,10 +66,18 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -80,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.cloud.AdminAuthState
 import com.example.cloud.AuthUiState
 import com.example.cloud.CloudSession
@@ -105,6 +113,10 @@ private val VaultTeal = Color(0xFF0D9488)
 private val VaultTextPrimary = Color(0xFFF3F8FA)
 private val VaultTextMuted = Color(0xFF96ABB8)
 private val VaultError = Color(0xFFFF6B6B)
+private val VaultLoveRed = Color(0xFFFF4D6D)
+private val SignatureScriptFont = FontFamily(
+    Font(R.font.dancing_script, FontWeight.Bold)
+)
 
 /**
  * Signature Obsidian-Glass Login Screen shown when signed out.
@@ -120,7 +132,6 @@ fun WelcomeAccessScreen(
     onToggleLanguage: () -> Unit,
     onRoleSignedIn: (CloudSession, VerifiedRoleInfo) -> Unit,
     onResumeActiveSession: () -> Unit,
-    onContinueOfflinePreview: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -239,13 +250,12 @@ fun WelcomeAccessScreen(
             )
         }
 
-        // Scrollable foreground layout (keyboard-safe + tablet-centered)
+        // Non-scrolling fixed-viewport foreground layout (keyboard-safe + tablet-centered)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -332,8 +342,7 @@ fun WelcomeAccessScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 440.dp)
-                    .padding(vertical = 22.dp),
+                    .widthIn(max = 440.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 AnimatedVisibility(
@@ -342,14 +351,14 @@ fun WelcomeAccessScreen(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         // Sculpted glowing logo medallion
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(92.dp)
-                                .clip(RoundedCornerShape(28.dp))
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(
                                     Brush.linearGradient(
                                         colors = listOf(
@@ -367,27 +376,27 @@ fun WelcomeAccessScreen(
                                             VaultEmerald.copy(alpha = 0.25f)
                                         )
                                     ),
-                                    shape = RoundedCornerShape(28.dp)
+                                    shape = RoundedCornerShape(24.dp)
                                 )
                         ) {
                             BrandLogoView(
-                                size = 62.dp,
-                                cornerRadius = 18.dp
+                                size = 52.dp,
+                                cornerRadius = 15.dp
                             )
                         }
 
                         Text(
                             text = if (isBn) "ব্যক্তিগত ও পারিবারিক ভল্ট" else "PRIVATE & FAMILY VAULT",
                             color = VaultMint.copy(alpha = 0.90f),
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.0.sp
+                            letterSpacing = 1.8.sp
                         )
 
                         Text(
                             text = Strings.appName(language),
-                            fontSize = 34.sp,
-                            lineHeight = 38.sp,
+                            fontSize = 30.sp,
+                            lineHeight = 34.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp,
                             color = VaultTextPrimary
@@ -399,14 +408,14 @@ fun WelcomeAccessScreen(
                             } else {
                                 "Sign in to open your role-verified dashboard"
                             },
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = VaultTextMuted,
                             textAlign = TextAlign.Center
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Floating Glassmorphic Vault Card
                 AnimatedVisibility(
@@ -418,11 +427,11 @@ fun WelcomeAccessScreen(
                             .fillMaxWidth()
                             .shadow(
                                 elevation = 24.dp,
-                                shape = RoundedCornerShape(28.dp),
+                                shape = RoundedCornerShape(26.dp),
                                 ambientColor = VaultEmerald.copy(alpha = 0.35f),
                                 spotColor = Color.Black.copy(alpha = 0.65f)
                             )
-                            .clip(RoundedCornerShape(28.dp))
+                            .clip(RoundedCornerShape(26.dp))
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
@@ -440,11 +449,11 @@ fun WelcomeAccessScreen(
                                         Color.White.copy(alpha = 0.06f)
                                     )
                                 ),
-                                shape = RoundedCornerShape(28.dp)
+                                shape = RoundedCornerShape(26.dp)
                             )
-                            .padding(22.dp)
+                            .padding(18.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -609,7 +618,7 @@ fun WelcomeAccessScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(54.dp)
+                                    .height(50.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
                                         if (canSubmit) {
@@ -717,41 +726,101 @@ fun WelcomeAccessScreen(
                 }
             }
 
-            // Quiet Footer (NO theme swatches; only subtle security note + offline preview when unconfigured)
-            Column(
+            // Signature Footer — "made by alamin" flowing seamlessly from 'n' into a harmonized line-art heart
+            val signatureText = remember {
+                buildAnnotatedString {
+                    append("made by alamin")
+                    appendInlineContent("heart_flourish", "♡")
+                }
+            }
+            val signatureInlineContent = remember {
+                mapOf(
+                    "heart_flourish" to InlineTextContent(
+                        Placeholder(
+                            width = 20.sp,
+                            height = 18.sp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.AboveBaseline
+                        )
+                    ) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            // Matched to lowercase 'alamin' x-height & baseline with zero visual break
+                            val path = Path().apply {
+                                // Start flush with the cursive exit tail of 'n'
+                                moveTo(-1.dp.toPx(), h * 0.90f)
+                                // Delicate lead-in curve rising into the left side of the heart
+                                cubicTo(
+                                    w * 0.14f, h * 0.90f,
+                                    w * 0.24f, h * 0.72f,
+                                    w * 0.26f, h * 0.56f
+                                )
+                                // Left upper lobe matching lowercase x-height (~0.34f..0.44f)
+                                cubicTo(
+                                    w * 0.28f, h * 0.34f,
+                                    w * 0.48f, h * 0.32f,
+                                    w * 0.55f, h * 0.48f
+                                )
+                                // Right upper lobe
+                                cubicTo(
+                                    w * 0.62f, h * 0.32f,
+                                    w * 0.84f, h * 0.34f,
+                                    w * 0.86f, h * 0.56f
+                                )
+                                // Smooth downward sweep to baseline tip
+                                cubicTo(
+                                    w * 0.88f, h * 0.76f,
+                                    w * 0.64f, h * 0.92f,
+                                    w * 0.55f, h * 0.96f
+                                )
+                                // Closing left sweep back through the curve
+                                cubicTo(
+                                    w * 0.44f, h * 0.90f,
+                                    w * 0.22f, h * 0.76f,
+                                    w * 0.26f, h * 0.56f
+                                )
+                            }
+                            drawPath(
+                                path = path,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        VaultTextPrimary.copy(alpha = 0.88f),
+                                        VaultTextPrimary.copy(alpha = 0.80f),
+                                        VaultLoveRed.copy(alpha = 0.88f)
+                                    ),
+                                    start = Offset(0f, h * 0.9f),
+                                    end = Offset(w, h * 0.38f)
+                                ),
+                                style = Stroke(
+                                    width = 1.15.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+                    }
+                )
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 440.dp)
-                    .padding(top = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(bottom = 4.dp)
+                    .testTag("welcome_signature_footer"),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isBn) {
-                        "পরিবার তৈরি (শুধুমাত্র অ্যাডমিন) ও যোগদান লগইনের পর পাওয়া যাবে"
-                    } else {
-                        "Admin family creation & invite joining are inside after login"
-                    },
-                    fontSize = 11.sp,
-                    color = VaultTextMuted.copy(alpha = 0.78f),
-                    textAlign = TextAlign.Center
+                    text = signatureText,
+                    inlineContent = signatureInlineContent,
+                    fontFamily = SignatureScriptFont,
+                    fontSize = 18.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.sp,
+                    color = VaultTextPrimary.copy(alpha = 0.90f),
+                    maxLines = 1
                 )
-                if (!isBackendConfigured) {
-                    TextButton(
-                        onClick = onContinueOfflinePreview,
-                        modifier = Modifier.testTag("welcome_continue_offline_preview")
-                    ) {
-                        Text(
-                            text = if (isBn) {
-                                "অফলাইন লোকাল প্রিভিউ (ব্যাকএন্ড কনফিগার নেই)"
-                            } else {
-                                "Offline Local Preview (Backend Not Configured)"
-                            },
-                            fontSize = 11.sp,
-                            color = VaultMint.copy(alpha = 0.85f)
-                        )
-                    }
-                }
             }
         }
     }

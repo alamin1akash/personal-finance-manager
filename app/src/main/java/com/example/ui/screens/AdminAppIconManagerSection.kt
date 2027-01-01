@@ -316,9 +316,9 @@ internal fun AdminAppIconManagerSection(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            // Live Preview Strip: Home Screen Tile, Login Header, App Header
+            // Appearance Strip: Home Screen Tile, Login Header, App Header
             Text(
-                text = if (isBn) "লাইভ প্রিভিউ (হোম, লগইন ও হেডার)" else "Live Preview",
+                text = if (isBn) "আইকন রূপরেখা (হোম, লগইন ও হেডার)" else "Icon Appearance",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )

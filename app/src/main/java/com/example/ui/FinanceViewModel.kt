@@ -15,6 +15,7 @@ import com.example.data.model.LoanStatus
 import com.example.data.model.LoanType
 import com.example.data.model.PendingTransaction
 import com.example.data.model.PendingTxStatus
+import com.example.data.model.RecurringBill
 import com.example.data.model.SavingsGoal
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionDetail
@@ -29,6 +30,8 @@ import com.example.domain.Money
 import com.example.util.AppLanguage
 import com.example.util.AutoSyncManager
 import com.example.util.BankMessageParser
+import com.example.util.CurrencyFormatter
+import com.example.util.FinanceNotificationHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -124,6 +127,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     val allSavingsGoals: StateFlow<List<SavingsGoal>> = repository.allSavingsGoals
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allRecurringBills: StateFlow<List<RecurringBill>> = repository.allRecurringBills
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _budgetAlertEvent = MutableStateFlow<Pair<String, Boolean>?>(null)
+    val budgetAlertEvent: StateFlow<Pair<String, Boolean>?> = _budgetAlertEvent.asStateFlow()
+
+    fun clearBudgetAlertEvent() {
+        _budgetAlertEvent.value = null
+    }
 
     val pendingTransactions: StateFlow<List<PendingTransaction>> = repository.pendingTransactions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -297,6 +310,125 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     } else {
                         repository.executeTransfer(accountId, toAccountId, amount, date, note)
                     }
+                }
+            }
+            if (result is TransactionOperationResult.Success && type == TransactionType.EXPENSE && categoryId != null) {
+                evaluateBudgetAlert(categoryId = categoryId, expenseDateMillis = date, addedAmount = amount)
+            }
+            onResult(result)
+        }
+    }
+
+    private fun evaluateBudgetAlert(categoryId: Long, expenseDateMillis: Long, addedAmount: Double) {
+        val monthYear = SimpleDateFormat("yyyy-MM", Locale.US).format(expenseDateMillis)
+        val budget = allBudgets.value.firstOrNull {
+            it.categoryId == categoryId && it.monthYear == monthYear && it.amount > 0.0
+        } ?: return
+
+        val cal = Calendar.getInstance().apply { timeInMillis = expenseDateMillis }
+        val targetYear = cal.get(Calendar.YEAR)
+        val targetMonth = cal.get(Calendar.MONTH)
+
+        // Sum existing month expenses in exact integer poysha, ensuring newly added amount is counted even if Flow hasn't emitted yet
+        val existingPoysha = allTransactions.value.fold(0L) { acc, tx ->
+            if (tx.type == TransactionType.EXPENSE && tx.categoryId == categoryId) {
+                cal.timeInMillis = tx.date
+                if (cal.get(Calendar.YEAR) == targetYear && cal.get(Calendar.MONTH) == targetMonth) {
+                    Money.add(acc, Money.toPoysha(tx.amount))
+                } else acc
+            } else acc
+        }
+        val spentPoysha = Money.add(existingPoysha, Money.toPoysha(addedAmount))
+        val limitPoysha = Money.toPoysha(budget.amount)
+        if (limitPoysha <= 0L) return
+
+        val ratio = spentPoysha.toDouble() / limitPoysha.toDouble()
+        val thresholdPct = when {
+            ratio >= 1.0 -> 100
+            ratio >= 0.8 -> 80
+            else -> return
+        }
+
+        val app = getApplication<Application>()
+        if (!FinanceNotificationHelper.shouldAlertBudget(app, monthYear, categoryId, thresholdPct)) {
+            return
+        }
+
+        val isBn = _language.value == AppLanguage.BN
+        val category = allCategories.value.firstOrNull { it.id == categoryId }
+        val catName = category?.let { if (isBn) it.nameBn else it.name } ?: if (isBn) "ক্যাটাগরি" else "Category"
+        val pctInt = (ratio * 100).toInt()
+        val spentText = CurrencyFormatter.format(Money.fromPoysha(spentPoysha), isBn)
+        val limitText = CurrencyFormatter.format(budget.amount, isBn)
+
+        val title = if (thresholdPct >= 100) {
+            if (isBn) "বাজেট অতিক্রম করেছে: $catName" else "Budget Exceeded: $catName"
+        } else {
+            if (isBn) "বাজেট সতর্কতা (${CurrencyFormatter.toBengaliDigits(pctInt.toString())}%): $catName"
+            else "Budget Warning ($pctInt%): $catName"
+        }
+        val body = if (isBn) {
+            "ব্যয় $spentText / বাজেট $limitText"
+        } else {
+            "Spent $spentText of $limitText monthly limit"
+        }
+
+        FinanceNotificationHelper.showBudgetAlertNotification(
+            context = app,
+            categoryId = categoryId,
+            thresholdPct = thresholdPct,
+            title = title,
+            body = body
+        )
+        _budgetAlertEvent.value = "$title • $body" to (thresholdPct >= 100)
+    }
+
+    fun saveRecurringBill(bill: RecurringBill) {
+        viewModelScope.launch {
+            if (bill.id == 0L) {
+                repository.insertRecurringBill(bill)
+            } else {
+                repository.updateRecurringBill(bill)
+            }
+        }
+    }
+
+    fun deleteRecurringBill(bill: RecurringBill) {
+        viewModelScope.launch {
+            repository.deleteRecurringBill(bill)
+        }
+    }
+
+    fun toggleRecurringBillActive(bill: RecurringBill, isActive: Boolean) {
+        viewModelScope.launch {
+            repository.updateRecurringBill(bill.copy(isActive = isActive))
+        }
+    }
+
+    fun markRecurringBillPaid(
+        bill: RecurringBill,
+        onResult: (TransactionOperationResult) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val txNote = listOf(bill.title, bill.note.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" • ")
+            val result = repository.recordExpense(
+                amount = bill.amount,
+                accountId = bill.accountId,
+                categoryId = bill.categoryId,
+                date = now,
+                note = txNote
+            )
+            if (result is TransactionOperationResult.Success) {
+                val updated = bill.copy(
+                    nextDueDateMillis = bill.computeNextDueDate(),
+                    lastPaidAt = now
+                )
+                repository.updateRecurringBill(updated)
+                bill.categoryId?.let { catId ->
+                    evaluateBudgetAlert(categoryId = catId, expenseDateMillis = now, addedAmount = bill.amount)
                 }
             }
             onResult(result)

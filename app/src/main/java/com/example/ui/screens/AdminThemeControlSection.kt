@@ -69,7 +69,8 @@ internal fun AdminThemeControlContent(
     themeManager: ThemeStudioManager,
     language: AppLanguage,
     onActionMessage: (String) -> Unit,
-    brandingManager: AppIconBrandingManager? = null
+    brandingManager: AppIconBrandingManager? = null,
+    onPolicyChanged: () -> Unit = {}
 ) {
     val isBn = language == AppLanguage.BN
     val settings by themeManager.adminSettings.collectAsStateWithLifecycle()
@@ -80,6 +81,7 @@ internal fun AdminThemeControlContent(
     fun notify(msgEn: String, msgBn: String) {
         val msg = if (isBn) msgBn else msgEn
         onActionMessage(msg)
+        onPolicyChanged()
         toast?.show(msg)
     }
 
@@ -138,7 +140,9 @@ internal fun AdminThemeControlContent(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -196,7 +200,9 @@ internal fun AdminThemeControlContent(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -232,7 +238,7 @@ internal fun AdminThemeControlContent(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
                 Text(
-                    text = if (isBn) "ডিফল্ট গ্লোবাল কার্ড প্রিভিউ" else "Default Global Card Style",
+                    text = if (isBn) "ডিফল্ট গ্লোবাল কার্ড স্টাইল" else "Default Global Card Style",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -305,7 +311,9 @@ internal fun AdminThemeControlContent(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -322,7 +330,10 @@ internal fun AdminThemeControlContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { themeManager.toggleAvailableTheme(style) }
+                            .clickable {
+                                themeManager.toggleAvailableTheme(style)
+                                onPolicyChanged()
+                            }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -341,7 +352,10 @@ internal fun AdminThemeControlContent(
                         }
                         Checkbox(
                             checked = checked,
-                            onCheckedChange = { themeManager.toggleAvailableTheme(style) },
+                            onCheckedChange = {
+                                themeManager.toggleAvailableTheme(style)
+                                onPolicyChanged()
+                            },
                             modifier = Modifier.testTag("admin_allow_theme_${style.id}")
                         )
                     }

@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Description
@@ -73,6 +74,7 @@ import com.example.data.model.TransactionType
 import com.example.ui.MonthlySummary
 import com.example.ui.components.AppDatePickerField
 import com.example.ui.components.IconHelper
+import com.example.ui.components.LocalSuccessToast
 import com.example.ui.components.MonthlyIncomeExpenseRow
 import com.example.ui.components.SmartIconButton
 import com.example.ui.components.TransactionInvoiceDialog
@@ -110,6 +112,7 @@ fun ReportsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val toast = LocalSuccessToast.current
     val isBn = language == AppLanguage.BN
 
     val categoriesMap = remember(categories) { categories.associateBy { it.id } }
@@ -377,7 +380,9 @@ fun ReportsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -486,7 +491,8 @@ fun ReportsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
@@ -515,7 +521,7 @@ fun ReportsScreen(
                             color = Color(0xFFC62828), // Red
                             onClick = {
                                 if (filteredTransactions.isEmpty()) {
-                                    Toast.makeText(context, if (isBn) "এক্সপোর্ট করার জন্য কোনো তথ্য নেই" else "No transactions to export", Toast.LENGTH_SHORT).show()
+                                    toast?.show(if (isBn) "এক্সপোর্ট করার জন্য কোনো তথ্য নেই" else "No transactions to export", isError = true)
                                 } else {
                                     val res = ReportExporter.exportReportPdf(
                                         context = context,
@@ -528,7 +534,7 @@ fun ReportsScreen(
                                         categoriesMap = categoriesMap,
                                         isBengali = isBn
                                     )
-                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                    toast?.show(res.message, isError = !res.success)
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -541,7 +547,7 @@ fun ReportsScreen(
                             color = Color(0xFF1E88E5), // Blue
                             onClick = {
                                 if (filteredTransactions.isEmpty()) {
-                                    Toast.makeText(context, if (isBn) "এক্সপোর্ট করার জন্য কোনো তথ্য নেই" else "No transactions to export", Toast.LENGTH_SHORT).show()
+                                    toast?.show(if (isBn) "এক্সপোর্ট করার জন্য কোনো তথ্য নেই" else "No transactions to export", isError = true)
                                 } else {
                                     val res = ReportExporter.exportReportJpg(
                                         context = context,
@@ -553,7 +559,7 @@ fun ReportsScreen(
                                         categoriesMap = categoriesMap,
                                         isBengali = isBn
                                     )
-                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                    toast?.show(res.message, isError = !res.success)
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -566,7 +572,7 @@ fun ReportsScreen(
                             color = Color(0xFF2E7D32), // Green
                             onClick = {
                                 if (filteredTransactions.isEmpty()) {
-                                    Toast.makeText(context, if (isBn) "এক্সপোর্ট করার জন্য কোনো তথ্য নেই" else "No transactions to export", Toast.LENGTH_SHORT).show()
+                                    toast?.show(if (isBn) "এক্সপোর্ট করার জন্য কোনো তথ্য নেই" else "No transactions to export", isError = true)
                                 } else {
                                     val res = ReportExporter.exportReportExcel(
                                         context = context,
@@ -579,7 +585,7 @@ fun ReportsScreen(
                                         categoriesMap = categoriesMap,
                                         isBengali = isBn
                                     )
-                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                    toast?.show(res.message, isError = !res.success)
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -594,6 +600,7 @@ fun ReportsScreen(
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
@@ -646,14 +653,31 @@ fun ReportsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(24.dp),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.BarChart,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                         Text(
                             text = if (isBn) "নির্বাচিত পরিসীমায় কোনো তথ্য নেই" else "No category records found for this period",
                             style = MaterialTheme.typography.bodyMedium,
@@ -678,7 +702,8 @@ fun ReportsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
@@ -754,7 +779,8 @@ fun ReportsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),

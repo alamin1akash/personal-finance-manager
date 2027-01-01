@@ -1009,8 +1009,8 @@ object Strings {
     }
 
     fun noPendingHint(lang: AppLanguage) = when (lang) {
-        AppLanguage.BN -> "নতুন ব্যাংক বা বিকাশ/নগদ নোটিফিকেশন এলে এখানে দেখা যাবে। অথবা 'SMS পেস্ট' ট্যাব থেকে এখনই টেস্ট করুন।"
-        AppLanguage.EN -> "New bank or bKash/Nagad alerts will appear here in real time, or test immediately in the Paste SMS tab."
+        AppLanguage.BN -> "নতুন ব্যাংক বা বিকাশ/নগদ নোটিফিকেশন এলে এখানে দেখা যাবে। অথবা 'SMS পেস্ট' ট্যাব থেকে SMS যোগ করুন।"
+        AppLanguage.EN -> "New bank or bKash/Nagad alerts will appear here in real time, or paste an alert in the Paste SMS tab."
     }
 
     fun pendingBannerTitle(count: Int, lang: AppLanguage) = when (lang) {

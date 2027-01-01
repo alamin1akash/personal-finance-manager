@@ -109,25 +109,31 @@ private fun buildDynamicShapes(roundnessDp: Float): Shapes {
     )
 }
 
+private fun androidx.compose.ui.text.TextStyle.scaleText(s: Float): androidx.compose.ui.text.TextStyle =
+    copy(
+        fontSize = if (fontSize.isSp) fontSize * s else fontSize,
+        lineHeight = if (lineHeight.isSp) lineHeight * s else lineHeight
+    )
+
 private fun Typography.scaled(scale: Float): Typography {
     if (scale in 0.98f..1.02f) return this
     val s = scale.coerceIn(0.9f, 1.18f)
     return Typography(
-        displayLarge = displayLarge.copy(fontSize = displayLarge.fontSize * s),
-        displayMedium = displayMedium.copy(fontSize = displayMedium.fontSize * s),
-        displaySmall = displaySmall.copy(fontSize = displaySmall.fontSize * s),
-        headlineLarge = headlineLarge.copy(fontSize = headlineLarge.fontSize * s),
-        headlineMedium = headlineMedium.copy(fontSize = headlineMedium.fontSize * s),
-        headlineSmall = headlineSmall.copy(fontSize = headlineSmall.fontSize * s),
-        titleLarge = titleLarge.copy(fontSize = titleLarge.fontSize * s),
-        titleMedium = titleMedium.copy(fontSize = titleMedium.fontSize * s),
-        titleSmall = titleSmall.copy(fontSize = titleSmall.fontSize * s),
-        bodyLarge = bodyLarge.copy(fontSize = bodyLarge.fontSize * s),
-        bodyMedium = bodyMedium.copy(fontSize = bodyMedium.fontSize * s),
-        bodySmall = bodySmall.copy(fontSize = bodySmall.fontSize * s),
-        labelLarge = labelLarge.copy(fontSize = labelLarge.fontSize * s),
-        labelMedium = labelMedium.copy(fontSize = labelMedium.fontSize * s),
-        labelSmall = labelSmall.copy(fontSize = labelSmall.fontSize * s)
+        displayLarge = displayLarge.scaleText(s),
+        displayMedium = displayMedium.scaleText(s),
+        displaySmall = displaySmall.scaleText(s),
+        headlineLarge = headlineLarge.scaleText(s),
+        headlineMedium = headlineMedium.scaleText(s),
+        headlineSmall = headlineSmall.scaleText(s),
+        titleLarge = titleLarge.scaleText(s),
+        titleMedium = titleMedium.scaleText(s),
+        titleSmall = titleSmall.scaleText(s),
+        bodyLarge = bodyLarge.scaleText(s),
+        bodyMedium = bodyMedium.scaleText(s),
+        bodySmall = bodySmall.scaleText(s),
+        labelLarge = labelLarge.scaleText(s),
+        labelMedium = labelMedium.scaleText(s),
+        labelSmall = labelSmall.scaleText(s)
     )
 }
 

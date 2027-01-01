@@ -276,7 +276,7 @@ fun BackupRestoreDialog(
                     ) {
                         Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isBn) "যাচাই ও প্রিভিউ দেখুন" else "Decrypt & Preview Backup")
+                        Text(if (isBn) "ডিক্রিপ্ট ও যাচাই করুন" else "Decrypt & Verify Backup")
                     }
                 }
             }

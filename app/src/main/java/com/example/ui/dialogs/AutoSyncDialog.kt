@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -552,40 +550,16 @@ private fun PasteSmsTab(
     var sender by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
 
-    val samples = remember {
-        listOf(
-            Triple("bKash +", "bKash", "You have received Tk 2,500.00 from 01712345678. Ref: Freelance. Fee Tk 0.00. Balance Tk 14,500.00. TrxID 9AB12CD34E at 29/12/2026."),
-            Triple("DBBL -", "DBBL", "DBBL: Your A/C ****1234 debited by BDT 1,250.00 at Shwapno on 29-12-26. Avl Bal BDT 35,400.50. TxnID DB998877."),
-            Triple("Pair Out", "DBBL", "DBBL: Your A/C ****1234 debited by BDT 5,000.00 on 29-12-26. Avl Bal BDT 30,000.00. TxnID TR111111."),
-            Triple("Pair In", "bKash", "You have received Tk 5,000.00. Fee Tk 0.00. Balance Tk 19,500.00. TrxID BK222222."),
-            Triple("Nagad -", "Nagad", "Cash Out Tk 1,000.00 successful. Fee Tk 11.49. Balance Tk 3,200.00. TrxID NG776655."),
-            Triple("OTP Block", "bKash", "Your bKash verification code is 123456. Do not share this OTP with anyone.")
-        )
-    }
-
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = if (isBn) "দ্রুত টেস্ট স্যাম্পল:" else "Quick Test Samples:",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
+            text = if (isBn) {
+                "যেকোনো আসল ব্যাংক বা bKash/Nagad SMS নিচে পেস্ট করে পার্স করুন।"
+            } else {
+                "Paste any real bank or MFS SMS alert below to parse and queue it for review."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            samples.forEach { (label, s, b) ->
-                FilterChip(
-                    selected = sender == s && body == b,
-                    onClick = {
-                        sender = s
-                        body = b
-                    },
-                    label = { Text(label, fontSize = 12.sp) }
-                )
-            }
-        }
 
         OutlinedTextField(
             value = sender,

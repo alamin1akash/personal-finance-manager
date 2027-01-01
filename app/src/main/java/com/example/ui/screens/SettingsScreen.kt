@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Info
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Badge
@@ -91,12 +93,16 @@ fun SettingsScreen(
     isPinEnabled: Boolean,
     isListenerGranted: Boolean,
     pendingReviewCount: Int,
+    upcomingBillsCount: Int = 0,
+    updateAvailable: Boolean = false,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleHideBalances: () -> Unit,
     onOpenLoans: () -> Unit,
     onOpenReports: () -> Unit = {},
     onOpenBudgets: () -> Unit,
+    onOpenRecurringBills: () -> Unit = {},
+    onOpenAppUpdates: () -> Unit = {},
     onOpenReviewInbox: () -> Unit,
     onOpenFamily: () -> Unit = {},
     onOpenSecurity: () -> Unit,
@@ -135,7 +141,11 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.linearGradient(
-                                colors = listOf(DeepNavy, EmeraldPrimary, EmeraldPrimaryBright)
+                                colors = listOf(
+                                    DeepNavy,
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                )
                             )
                         )
                         .padding(18.dp)
@@ -173,8 +183,9 @@ fun SettingsScreen(
                         .clickable(onClick = onOpenProfile)
                         .testTag("settings_open_profile"),
                     shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -276,7 +287,7 @@ fun SettingsScreen(
                 SettingsRowItem(
                     icon = Icons.Default.Palette,
                     iconTint = MaterialTheme.colorScheme.primary,
-                    title = if (isBn) "থিম স্টুডিও (লাইভ প্রিভিউ)" else "Theme Studio (Live Preview)",
+                    title = if (isBn) "থিম স্টুডিও" else "Theme Studio",
                     subtitle = if (isBn) "১০টি কার্ড ম্যাটেরিয়াল, অ্যাকসেন্ট, রাউন্ডনেস ও ফন্ট সাইজ" else "10 card materials, accents, roundness & font scale",
                     onClick = onOpenThemeStudio,
                     testTag = "settings_open_theme_studio"
@@ -431,6 +442,16 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsRowItem(
+                    icon = Icons.Default.EventRepeat,
+                    iconTint = LoanOrange,
+                    title = if (isBn) "পুনরাবৃত্ত বিল ও EMI রিমাইন্ডার" else "Recurring Bills & EMI",
+                    subtitle = if (isBn) "ভাড়া, ইউটিলিটি ও কিস্তির অটো রিমাইন্ডার" else "Rent, utilities & EMI due-date reminders",
+                    badgeCount = upcomingBillsCount,
+                    onClick = onOpenRecurringBills,
+                    testTag = "settings_open_recurring_bills"
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsRowItem(
                     icon = Icons.Default.NotificationsActive,
                     iconTint = if (isListenerGranted) IncomeGreen else TransferBlue,
                     title = Strings.reviewInbox(language),
@@ -557,6 +578,23 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(top = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    SettingsRowItem(
+                        icon = Icons.Default.SystemUpdate,
+                        iconTint = if (updateAvailable) IncomeGreen else MaterialTheme.colorScheme.primary,
+                        title = if (isBn) "আপডেট চেক করুন (GitHub)" else "Check for Updates",
+                        subtitle = if (updateAvailable) {
+                            if (isBn) "নতুন APK সংস্করণ ডাউনলোডের জন্য প্রস্তুত" else "A newer APK release is available"
+                        } else {
+                            if (isBn) "GitHub Releases থেকে সর্বশেষ APK যাচাই করুন" else "Check GitHub Releases for latest APK"
+                        },
+                        badgeCount = if (updateAvailable) 1 else 0,
+                        onClick = onOpenAppUpdates,
+                        testTag = "settings_open_app_updates"
+                    )
                 }
             }
         }
@@ -602,8 +640,9 @@ private fun SettingsSectionCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

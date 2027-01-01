@@ -75,6 +75,14 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         _latestInviteCode.value = null
     }
 
+    fun pushGlobalTheme(themeManager: com.example.ui.theme.ThemeStudioManager) {
+        if (!com.example.cloud.SupabaseConfig.isConfigured) return
+        viewModelScope.launch {
+            val token = authManager.getValidAccessToken() ?: return@launch
+            themeManager.pushGlobalToCloud(com.example.cloud.SupabaseClient(), token)
+        }
+    }
+
     fun signInUnified(
         email: String,
         password: String,

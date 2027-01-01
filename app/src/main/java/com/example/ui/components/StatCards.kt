@@ -30,9 +30,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -386,8 +389,9 @@ fun MonthlyIncomeExpenseRow(
                                 .weight(1f)
                                 .smartBounceClick { setType(TransactionType.INCOME) },
                             shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -428,8 +432,9 @@ fun MonthlyIncomeExpenseRow(
                                 .weight(1f)
                                 .smartBounceClick { setType(TransactionType.EXPENSE) },
                             shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -471,44 +476,81 @@ fun MonthlyIncomeExpenseRow(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        val savingsRate = if (income > 0) ((netSavings / income) * 100.0).coerceIn(-999.0, 100.0) else null
+        val savingsProgress = if (income > 0) (netSavings / income).toFloat().coerceIn(0f, 1f) else 0f
+        val savingsTint = if (netSavings >= 0) MaterialTheme.colorScheme.primary else ExpenseRed
+
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, savingsTint.copy(alpha = 0.22f)),
             colors = CardDefaults.cardColors(
                 containerColor = if (netSavings >= 0)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                 else
-                    ExpenseRed.copy(alpha = 0.12f)
+                    ExpenseRed.copy(alpha = 0.10f)
             )
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Savings,
-                        contentDescription = null,
-                        tint = if (netSavings >= 0) MaterialTheme.colorScheme.primary else ExpenseRed,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Default.Savings,
+                            contentDescription = null,
+                            tint = savingsTint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${Strings.thisMonth(language)} ${Strings.netSavings(language)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (savingsRate != null && !hideValues) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                color = savingsTint.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                val pctText = "${savingsRate.toInt()}%"
+                                Text(
+                                    text = if (isBn) CurrencyFormatter.toBengaliDigits(pctText) else pctText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = savingsTint,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        text = "${Strings.thisMonth(language)} ${Strings.netSavings(language)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = if (hideValues) "৳ ••••" else (if (netSavings > 0) "+" else "") + CurrencyFormatter.format(netSavings, isBn),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = savingsTint
                     )
                 }
-                Text(
-                    text = if (hideValues) "৳ ••••" else (if (netSavings > 0) "+" else "") + CurrencyFormatter.format(netSavings, isBn),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (netSavings >= 0) MaterialTheme.colorScheme.primary else ExpenseRed
-                )
+                if (savingsRate != null && !hideValues) {
+                    LinearProgressIndicator(
+                        progress = { savingsProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = savingsTint,
+                        trackColor = savingsTint.copy(alpha = 0.16f)
+                    )
+                }
             }
         }
     }

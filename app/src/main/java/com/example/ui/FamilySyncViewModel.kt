@@ -266,6 +266,22 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun pullUserThemeFromCloud(themeManager: com.example.ui.theme.ThemeStudioManager) {
+        if (!SupabaseConfig.isConfigured) return
+        val session = authManager.getCurrentSession() ?: return
+        viewModelScope.launch {
+            themeManager.pullUserPrefsFromCloud(supabaseClient, session.accessToken, session.userId)
+        }
+    }
+
+    fun pushUserThemeToCloud(themeManager: com.example.ui.theme.ThemeStudioManager) {
+        if (!SupabaseConfig.isConfigured) return
+        val session = authManager.getCurrentSession() ?: return
+        viewModelScope.launch {
+            themeManager.pushUserPrefsToCloud(supabaseClient, session.accessToken, session.userId)
+        }
+    }
+
     fun signOut() {
         viewModelScope.launch {
             CloudSyncScheduler.cancelAll(getApplication())

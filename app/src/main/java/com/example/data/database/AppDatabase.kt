@@ -24,6 +24,7 @@ import com.example.data.model.LoanPayment
 import com.example.data.model.MoneyRequest
 import com.example.data.model.PendingTransaction
 import com.example.data.model.PermissionAuditLog
+import com.example.data.model.RecurringBill
 import com.example.data.model.RegisteredDevice
 import com.example.data.model.SavingsGoal
 import com.example.data.model.SharedWalletPermission
@@ -61,9 +62,10 @@ import kotlinx.coroutines.launch
         MoneyRequest::class,
         FamilyInvitation::class,
         SyncCursor::class,
-        RegisteredDevice::class
+        RegisteredDevice::class,
+        RecurringBill::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -470,6 +472,33 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recurring_bills` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `titleBn` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `accountId` INTEGER NOT NULL,
+                        `categoryId` INTEGER,
+                        `frequency` TEXT NOT NULL,
+                        `nextDueDateMillis` INTEGER NOT NULL,
+                        `reminderDaysBefore` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `lastPaidAt` INTEGER,
+                        `note` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recurring_bills_nextDueDateMillis` ON `recurring_bills` (`nextDueDateMillis`)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -482,7 +511,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_2_3,
                         MIGRATION_3_4,
                         MIGRATION_4_5,
-                        MIGRATION_5_6
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
                     )
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .addCallback(DatabaseCallback(scope))

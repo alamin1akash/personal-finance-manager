@@ -599,7 +599,7 @@ internal fun FamilyDashboardContent(
                 if (activeMembers.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     Text(
-                        text = if (isBn) "সদস্যদের কার্ড থিম প্রিভিউ" else "Family Theme Preferences",
+                        text = if (isBn) "সদস্যদের কার্ড থিম পছন্দসমূহ" else "Family Theme Preferences",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

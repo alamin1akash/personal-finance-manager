@@ -16,6 +16,7 @@ import com.example.data.model.LoanStatus
 import com.example.data.model.LoanType
 import com.example.data.model.PendingTransaction
 import com.example.data.model.PendingTxStatus
+import com.example.data.model.RecurringBill
 import com.example.data.model.SavingsGoal
 import com.example.data.model.SubCategory
 import com.example.data.model.SyncOutboxItem
@@ -73,6 +74,7 @@ class FinanceRepository(
     val allLoanPayments: Flow<List<LoanPayment>> = dao.getAllLoanPayments()
     val allBudgets: Flow<List<Budget>> = dao.getAllBudgets()
     val allSavingsGoals: Flow<List<SavingsGoal>> = dao.getAllSavingsGoals()
+    val allRecurringBills: Flow<List<RecurringBill>> = dao.getAllRecurringBills()
     val pendingTransactions: Flow<List<PendingTransaction>> = dao.getPendingTransactions()
     val allPendingTransactions: Flow<List<PendingTransaction>> = dao.getAllPendingTransactions()
     val pendingCount: Flow<Int> = dao.getPendingCount()
@@ -602,6 +604,11 @@ class FinanceRepository(
             )
         )
     }
+
+    // Recurring Bills & EMI Reminders
+    suspend fun insertRecurringBill(bill: RecurringBill): Long = dao.insertRecurringBill(bill)
+    suspend fun updateRecurringBill(bill: RecurringBill) = dao.updateRecurringBill(bill)
+    suspend fun deleteRecurringBill(bill: RecurringBill) = dao.deleteRecurringBill(bill)
 
     // Auto-Sync Pending Transactions (Review Inbox First)
     suspend fun getPendingByDedupKey(dedupKey: String): PendingTransaction? =

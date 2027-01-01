@@ -35,7 +35,14 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,6 +99,8 @@ import com.example.ui.components.BrandLogoView
 import com.example.ui.components.LocalSuccessToast
 import com.example.ui.components.SuccessToastController
 import com.example.ui.components.SuccessToastHost
+import com.example.sync.FinanceReminderWorker
+import com.example.ui.dialogs.AppUpdateDialog
 import com.example.ui.dialogs.AutoSyncDialog
 import com.example.ui.dialogs.BackupRestoreDialog
 import com.example.ui.dialogs.SecurityDialog
@@ -101,6 +110,7 @@ import com.example.ui.screens.BudgetsGoalsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.LoansScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.RecurringBillsScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
@@ -112,11 +122,14 @@ import com.example.ui.theme.FinanceManagerTheme
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LocalAppIconBranding
 import com.example.util.AppLanguage
+import com.example.util.AppReleaseInfo
+import com.example.util.AppUpdateChecker
 import com.example.util.AutoSyncManager
 import com.example.util.BackgroundGraceTracker
 import com.example.util.BiometricAuthManager
 import com.example.util.LaunchDestination
 import com.example.util.LaunchFlowController
+import com.example.util.UpdateCheckResult
 import com.example.util.UserProfileManager
 import com.example.util.UserProfileStore
 import com.example.util.UserRoleBadge
@@ -132,6 +145,7 @@ import com.example.ui.screens.WelcomeAccessScreen
 import com.example.ui.theme.DynamicThemeStore
 import com.example.ui.theme.ThemeStudioManager
 import com.example.util.Strings
+import com.example.BuildConfig
 
 enum class AppScreen {
     WELCOME,
@@ -145,7 +159,8 @@ enum class AppScreen {
     LOANS,
     FAMILY,
     THEME_STUDIO,
-    MY_CARD_DESIGNER
+    MY_CARD_DESIGNER,
+    RECURRING_BILLS
 }
 
 class MainActivity : FragmentActivity() {
@@ -242,6 +257,8 @@ fun MainApp(
     var showSecurityDialog by remember { mutableStateOf(false) }
     var showBackupRestoreDialog by remember { mutableStateOf(false) }
     var showAutoSyncDialog by remember { mutableStateOf(false) }
+    var showAppUpdateDialog by remember { mutableStateOf(false) }
+    var latestReleaseInfo by remember { mutableStateOf<AppReleaseInfo?>(null) }
     var isListenerGranted by remember {
         mutableStateOf(AutoSyncManager.isNotificationListenerEnabled(context))
     }
@@ -282,6 +299,12 @@ fun MainApp(
     val allLoanPayments by viewModel.allLoanPayments.collectAsStateWithLifecycle()
     val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
     val savingsGoals by viewModel.allSavingsGoals.collectAsStateWithLifecycle()
+    val recurringBills by viewModel.allRecurringBills.collectAsStateWithLifecycle()
+    val upcomingBillsCount = remember(recurringBills) {
+        val now = System.currentTimeMillis()
+        recurringBills.count { it.isActive && it.daysUntilDue(now) <= it.reminderDaysBefore }
+    }
+    val budgetAlertEvent by viewModel.budgetAlertEvent.collectAsStateWithLifecycle()
     val pendingTransactions by viewModel.pendingTransactions.collectAsStateWithLifecycle()
     val allPendingTransactions by viewModel.allPendingTransactions.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
@@ -293,10 +316,29 @@ fun MainApp(
     val adminLoginError by adminViewModel.loginError.collectAsStateWithLifecycle()
     val toast = LocalSuccessToast.current
 
-    // Sync global theme policy from Supabase in background when configured (never modifies financial data)
+    // Sync global theme policy, schedule recurring bill reminders, and quietly check GitHub Releases
     LaunchedEffect(Unit) {
+        FinanceReminderWorker.schedule(context)
         if (com.example.cloud.SupabaseConfig.isConfigured) {
             themeManager.pullGlobalFromCloud(com.example.cloud.SupabaseClient())
+        }
+        val configuredRepo = AppUpdateChecker.getConfiguredRepo(context, BuildConfig.GITHUB_RELEASES_REPO)
+        if (configuredRepo.isNotBlank()) {
+            val res = AppUpdateChecker.checkLatestRelease(
+                context = context,
+                currentVersion = BuildConfig.VERSION_NAME,
+                buildConfigRepo = BuildConfig.GITHUB_RELEASES_REPO
+            )
+            if (res is UpdateCheckResult.Success) {
+                latestReleaseInfo = res.info
+            }
+        }
+    }
+
+    LaunchedEffect(budgetAlertEvent) {
+        budgetAlertEvent?.let { (message, isError) ->
+            toast?.show(message, isError = isError)
+            viewModel.clearBudgetAlertEvent()
         }
     }
 
@@ -334,6 +376,7 @@ fun MainApp(
             )
             themeManager.switchUser(signedIn.userId)
             viewModel.switchUserPreferences(signedIn.userId)
+            familyViewModel.pullUserThemeFromCloud(themeManager)
         }
     }
 
@@ -397,7 +440,7 @@ fun MainApp(
             BackHandler {
                 currentScreen = when (currentScreen) {
                     AppScreen.MY_CARD_DESIGNER -> AppScreen.THEME_STUDIO
-                    AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS, AppScreen.PROFILE -> AppScreen.SETTINGS
+                    AppScreen.THEME_STUDIO, AppScreen.LOANS, AppScreen.BUDGETS_AND_REPORTS, AppScreen.PROFILE, AppScreen.RECURRING_BILLS -> AppScreen.SETTINGS
                     else -> AppScreen.DASHBOARD
                 }
             }
@@ -419,6 +462,7 @@ fun MainApp(
                                 AppScreen.LOANS -> Strings.loansAndDebts(language)
                                 AppScreen.FAMILY -> if (isBn) "ফ্যামিলি হাব" else "Family Hub"
                                 AppScreen.BUDGETS_AND_REPORTS -> Strings.reports(language)
+                                AppScreen.RECURRING_BILLS -> if (isBn) "বিল ও EMI রিমাইন্ডার" else "Recurring Bills"
                                 AppScreen.THEME_STUDIO -> if (isBn) "থিম স্টুডিও" else "Theme Studio"
                                 AppScreen.MY_CARD_DESIGNER -> if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer"
                                 AppScreen.PROFILE -> if (isBn) "প্রোফাইল" else "Profile"
@@ -527,44 +571,77 @@ fun MainApp(
             if (!isPortalScreen) {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp
+                tonalElevation = 2.dp
             ) {
+                val walletsSelected = currentScreen == AppScreen.ACCOUNTS
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.ACCOUNTS,
+                    selected = walletsSelected,
                     onClick = { currentScreen = AppScreen.ACCOUNTS },
-                    icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = Strings.navWallets(language)) },
-                    label = { Text(Strings.navWallets(language), fontSize = 11.sp, maxLines = 1) },
+                    icon = {
+                        Icon(
+                            imageVector = if (walletsSelected) Icons.Default.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet,
+                            contentDescription = Strings.navWallets(language)
+                        )
+                    },
+                    label = { Text(Strings.navWallets(language), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.testTag("nav_accounts")
                 )
+                val txSelected = currentScreen == AppScreen.TRANSACTIONS
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.TRANSACTIONS,
+                    selected = txSelected,
                     onClick = { currentScreen = AppScreen.TRANSACTIONS },
-                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = Strings.navTransactions(language)) },
-                    label = { Text(Strings.navTransactions(language), fontSize = 11.sp, maxLines = 1) },
+                    icon = {
+                        Icon(
+                            imageVector = if (txSelected) Icons.AutoMirrored.Filled.ReceiptLong else Icons.AutoMirrored.Outlined.ReceiptLong,
+                            contentDescription = Strings.navTransactions(language)
+                        )
+                    },
+                    label = { Text(Strings.navTransactions(language), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.testTag("nav_transactions")
                 )
+                val homeSelected = currentScreen == AppScreen.DASHBOARD
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.DASHBOARD,
+                    selected = homeSelected,
                     onClick = { currentScreen = AppScreen.DASHBOARD },
-                    icon = { Icon(Icons.Default.Home, contentDescription = Strings.navHome(language)) },
-                    label = { Text(Strings.navHome(language), fontSize = 11.sp, maxLines = 1) },
+                    icon = {
+                        Icon(
+                            imageVector = if (homeSelected) Icons.Default.Home else Icons.Outlined.Home,
+                            contentDescription = Strings.navHome(language)
+                        )
+                    },
+                    label = { Text(Strings.navHome(language), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.testTag("nav_dashboard")
                 )
+                val familySelected = currentScreen == AppScreen.FAMILY
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.FAMILY,
+                    selected = familySelected,
                     onClick = { currentScreen = AppScreen.FAMILY },
-                    icon = { Icon(Icons.Default.Group, contentDescription = if (isBn) "ফ্যামিলি" else "Family") },
-                    label = { Text(if (isBn) "ফ্যামিলি" else "Family", fontSize = 11.sp, maxLines = 1) },
+                    icon = {
+                        Icon(
+                            imageVector = if (familySelected) Icons.Default.Group else Icons.Outlined.Group,
+                            contentDescription = if (isBn) "ফ্যামিলি" else "Family"
+                        )
+                    },
+                    label = { Text(if (isBn) "ফ্যামিলি" else "Family", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.testTag("nav_family")
                 )
+                val settingsSelected = currentScreen == AppScreen.SETTINGS ||
+                    currentScreen == AppScreen.LOANS ||
+                    currentScreen == AppScreen.BUDGETS_AND_REPORTS ||
+                    currentScreen == AppScreen.RECURRING_BILLS ||
+                    currentScreen == AppScreen.PROFILE ||
+                    currentScreen == AppScreen.THEME_STUDIO ||
+                    currentScreen == AppScreen.MY_CARD_DESIGNER
                 NavigationBarItem(
-                    selected = currentScreen == AppScreen.SETTINGS ||
-                        currentScreen == AppScreen.LOANS ||
-                        currentScreen == AppScreen.BUDGETS_AND_REPORTS ||
-                        currentScreen == AppScreen.PROFILE,
+                    selected = settingsSelected,
                     onClick = { currentScreen = AppScreen.SETTINGS },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = Strings.navSettings(language)) },
-                    label = { Text(Strings.navSettings(language), fontSize = 11.sp, maxLines = 1) },
+                    icon = {
+                        Icon(
+                            imageVector = if (settingsSelected) Icons.Default.Settings else Icons.Outlined.Settings,
+                            contentDescription = Strings.navSettings(language)
+                        )
+                    },
+                    label = { Text(Strings.navSettings(language), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.testTag("nav_settings")
                 )
             }
@@ -575,8 +652,13 @@ fun MainApp(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(innerPadding)
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Box(
+                modifier = if (isPortalScreen) Modifier.fillMaxSize()
+                else Modifier.fillMaxSize().widthIn(max = 840.dp)
+            ) {
             AnimatedContent(
                 targetState = currentScreen,
                 transitionSpec = {
@@ -604,9 +686,6 @@ fun MainApp(
                         },
                         onResumeActiveSession = {
                             currentScreen = resolveActiveScreen()
-                        },
-                        onContinueOfflinePreview = {
-                            currentScreen = AppScreen.DASHBOARD
                         }
                     )
 
@@ -643,6 +722,8 @@ fun MainApp(
                         onAccountClick = { account -> accountToViewDetails = account },
                         pendingAutoSyncCount = pendingCount,
                         onAutoSyncClick = { showAutoSyncDialog = true },
+                        upcomingBillsCount = upcomingBillsCount,
+                        onOpenRecurringBills = { currentScreen = AppScreen.RECURRING_BILLS },
                         hideBalances = hideBalances,
                         onToggleHideBalances = { viewModel.toggleHideBalances() },
                         onOpenFamily = {
@@ -706,6 +787,17 @@ fun MainApp(
                         )
                     }
 
+                    AppScreen.RECURRING_BILLS -> RecurringBillsScreen(
+                        bills = recurringBills,
+                        accounts = accounts,
+                        categories = categories,
+                        language = language,
+                        onSaveBill = { bill -> viewModel.saveRecurringBill(bill) },
+                        onDeleteBill = { bill -> viewModel.deleteRecurringBill(bill) },
+                        onToggleActive = { bill, active -> viewModel.toggleRecurringBillActive(bill, active) },
+                        onMarkPaid = { bill, onResult -> viewModel.markRecurringBillPaid(bill, onResult) }
+                    )
+
                     AppScreen.SETTINGS -> SettingsScreen(
                         language = language,
                         themeMode = themeMode,
@@ -714,6 +806,8 @@ fun MainApp(
                         isPinEnabled = BiometricAuthManager.isPinEnabled(context),
                         isListenerGranted = isListenerGranted,
                         pendingReviewCount = pendingCount,
+                        upcomingBillsCount = upcomingBillsCount,
+                        updateAvailable = latestReleaseInfo?.isUpdateAvailable == true,
                         onSelectTheme = { mode ->
                             viewModel.setThemeMode(mode)
                             themeManager.syncAppThemeMode(mode)
@@ -729,6 +823,8 @@ fun MainApp(
                             reportsInitialSubTab = 1
                             currentScreen = AppScreen.BUDGETS_AND_REPORTS
                         },
+                        onOpenRecurringBills = { currentScreen = AppScreen.RECURRING_BILLS },
+                        onOpenAppUpdates = { showAppUpdateDialog = true },
                         onOpenReviewInbox = { showAutoSyncDialog = true },
                         onOpenFamily = {
                             familyInitialTab = 0
@@ -769,7 +865,8 @@ fun MainApp(
                         totalBalance = totalBalance,
                         language = language,
                         onApplyAppMode = { mode -> viewModel.setThemeMode(mode) },
-                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER }
+                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER },
+                        onThemeSaved = { familyViewModel.pushUserThemeToCloud(themeManager) }
                     )
 
                     AppScreen.MY_CARD_DESIGNER -> MyCardDesignerScreen(
@@ -777,7 +874,8 @@ fun MainApp(
                         accountBalances = accountBalances,
                         hideBalances = hideBalances,
                         themeManager = themeManager,
-                        language = language
+                        language = language,
+                        onCardStyleSaved = { familyViewModel.pushUserThemeToCloud(themeManager) }
                     )
 
                     AppScreen.FAMILY -> FamilyHubScreen(
@@ -807,6 +905,7 @@ fun MainApp(
                         }
                     )
                 }
+            }
             }
         }
     }
@@ -1119,6 +1218,17 @@ fun MainApp(
             onCreateSnapshot = { viewModel.getBackupSnapshot() },
             onRestoreSnapshot = { snapshot -> viewModel.restoreBackupSnapshot(snapshot) },
             onDismiss = { showBackupRestoreDialog = false }
+        )
+    }
+
+    // GitHub Releases In-App Update Checker Dialog
+    if (showAppUpdateDialog) {
+        AppUpdateDialog(
+            language = language,
+            initialRelease = latestReleaseInfo,
+            buildConfigRepo = BuildConfig.GITHUB_RELEASES_REPO,
+            onReleaseChecked = { info -> latestReleaseInfo = info },
+            onDismiss = { showAppUpdateDialog = false }
         )
     }
 

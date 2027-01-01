@@ -328,7 +328,8 @@ fun AdminConsoleScreen(
                         themeManager = themeManager,
                         language = language,
                         onActionMessage = { localThemeBanner = it },
-                        brandingManager = brandingManager
+                        brandingManager = brandingManager,
+                        onPolicyChanged = { adminViewModel.pushGlobalTheme(themeManager) }
                     )
                 }
             }
@@ -348,7 +349,7 @@ fun AdminConsoleScreen(
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 AdminKpiCard(Icons.Default.AccountBalanceWallet, LoanOrange, ((s?.pendingAllowances ?: 0L) + (s?.pendingRequests ?: 0L)).toString(), if (isBn) "অপেক্ষমান অনুরোধ" else "Pending Flow", Modifier.weight(1f))
-                                AdminKpiCard(Icons.Default.History, DeepNavy, (s?.adminAuditCount ?: 0L).toString(), if (isBn) "অডিট রেকর্ড" else "Audit Records", Modifier.weight(1f))
+                                AdminKpiCard(Icons.Default.History, MaterialTheme.colorScheme.primary, (s?.adminAuditCount ?: 0L).toString(), if (isBn) "অডিট রেকর্ড" else "Audit Records", Modifier.weight(1f))
                             }
                         }
                     }
@@ -405,7 +406,7 @@ fun AdminConsoleScreen(
                                         Text(
                                             text = CurrencyFormatter.format(Money.fromPoysha(fam.sharedBalancePoysha), isBn),
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = EmeraldPrimary
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -575,7 +576,7 @@ fun AdminConsoleScreen(
                                     Text(
                                         text = CurrencyFormatter.format(Money.fromPoysha(w.balancePoysha), isBn),
                                         fontWeight = FontWeight.Bold,
-                                        color = EmeraldPrimary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -605,7 +606,7 @@ fun AdminConsoleScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(log.action, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = DeepNavy)
+                                        Text(log.action, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         Text(log.createdAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Text(log.summary, style = MaterialTheme.typography.bodySmall)

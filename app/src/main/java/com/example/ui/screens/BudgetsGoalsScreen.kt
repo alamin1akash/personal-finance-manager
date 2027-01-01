@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -266,8 +267,17 @@ private fun BudgetCard(
 ) {
     val isBn = language == AppLanguage.BN
     val isOver = spent > budget.amount
-    val progress = (spent / budget.amount).toFloat().coerceIn(0f, 1f)
+    val rawRatio = if (budget.amount > 0.0) (spent / budget.amount) else 0.0
+    val pct = (rawRatio * 100).toInt()
+    val isWarning = !isOver && rawRatio >= 0.8
+    val progress = rawRatio.toFloat().coerceIn(0f, 1f)
     val remaining = (budget.amount - spent).coerceAtLeast(0.0)
+    val warningAmber = Color(0xFFF57C00)
+    val statusColor = when {
+        isOver -> ExpenseRed
+        isWarning -> warningAmber
+        else -> IncomeGreen
+    }
 
     val catName = category?.let { if (isBn) it.nameBn else it.name } ?: "Category"
     val catIcon = category?.iconName ?: "category"
@@ -275,8 +285,13 @@ private fun BudgetCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isOver || isWarning) statusColor.copy(alpha = 0.5f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        ),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -284,18 +299,31 @@ private fun BudgetCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (isOver) ExpenseRed.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primaryContainer),
+                            .background(
+                                when {
+                                    isOver -> ExpenseRed.copy(alpha = 0.15f)
+                                    isWarning -> warningAmber.copy(alpha = 0.15f)
+                                    else -> MaterialTheme.colorScheme.primaryContainer
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = IconHelper.getIcon(catIcon),
                             contentDescription = null,
-                            tint = if (isOver) ExpenseRed else MaterialTheme.colorScheme.primary,
+                            tint = when {
+                                isOver -> ExpenseRed
+                                isWarning -> warningAmber
+                                else -> MaterialTheme.colorScheme.primary
+                            },
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -307,13 +335,28 @@ private fun BudgetCard(
                     )
                 }
 
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(statusColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "${if (isBn) CurrencyFormatter.toBengaliDigits(pct.toString()) else pct.toString()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = statusColor
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Delete",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -350,8 +393,14 @@ private fun BudgetCard(
             }
 
             if (isOver) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ExpenseRed.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
@@ -360,8 +409,35 @@ private fun BudgetCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "${Strings.overBudget(language)} (${CurrencyFormatter.format(spent - budget.amount, isBn)})",
+                        text = "${if (isBn) "অতিক্রম করেছে" else "Exceeded"} (${CurrencyFormatter.format(spent - budget.amount, isBn)})",
                         color = ExpenseRed,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else if (isWarning) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(warningAmber.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = warningAmber,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isBn) {
+                            "৮০% সতর্কতা • বাকি ${CurrencyFormatter.format(remaining, true)}"
+                        } else {
+                            "80% Warning • ${CurrencyFormatter.format(remaining, false)} left"
+                        },
+                        color = warningAmber,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -393,8 +469,9 @@ private fun SavingsGoalCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(

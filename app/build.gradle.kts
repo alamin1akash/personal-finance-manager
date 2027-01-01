@@ -19,6 +19,24 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    val envRepo = System.getenv("GITHUB_RELEASES_REPO")?.trim().orEmpty()
+    val dotEnvRepo = if (envRepo.isNotEmpty()) {
+      envRepo
+    } else {
+      val envFile = rootProject.file(".env")
+      if (envFile.exists()) {
+        envFile.readLines()
+          .firstOrNull { it.trim().startsWith("GITHUB_RELEASES_REPO=") }
+          ?.substringAfter("=")
+          ?.trim()
+          .orEmpty()
+      } else {
+        ""
+      }
+    }
+    val safeRepo = dotEnvRepo.replace("\\", "\\\\").replace("\"", "\\\"")
+    buildConfigField("String", "GITHUB_RELEASES_REPO", "\"$safeRepo\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -63,7 +81,24 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        listOf(
+          "robolectric.offline",
+          "robolectric.dependency.dir",
+          "robolectric.dependency.repo.url",
+          "robolectric.dependency.repo.id"
+        ).forEach { key ->
+          val value = System.getProperty(key)
+          if (!value.isNullOrBlank()) {
+            it.systemProperty(key, value)
+          }
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -76,6 +111,7 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("GITHUB_RELEASES_REPO")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

@@ -63,7 +63,7 @@ fun EditLoanDialog(
                         personNameError = null
                     },
                     label = { Text(Strings.personName(language)) },
-                    placeholder = { Text(if (isBn) "যেমন: হাসান মাহমুদ বা রহিম" else "e.g. John Doe / Bank") },
+                    placeholder = { Text(if (isBn) "যেমন: ব্যক্তির নাম বা ব্যাংক" else "e.g. Person or Bank name") },
                     isError = personNameError != null,
                     supportingText = personNameError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
                     singleLine = true,

@@ -678,6 +678,42 @@ class ThemeStudioManager(
         )
     }
 
+    suspend fun pullUserPrefsFromCloud(
+        client: com.example.cloud.SupabaseClient,
+        accessToken: String,
+        userId: String
+    ): Result<Boolean> = runCatching {
+        val row = client.fetchUserThemePreference(accessToken, userId).getOrThrow() ?: return@runCatching false
+        val personalObj = row.optJSONObject("personal_theme_json")
+        val cardObj = row.optJSONObject("account_card_styles_json")
+        val current = _userPrefs.value
+        val parsedPersonal = if (personalObj != null && personalObj.length() > 0) {
+            ThemeConfig.fromJson(personalObj)
+        } else current.personalTheme
+        val parsedCards = if (cardObj != null && cardObj.length() > 0) {
+            buildMap {
+                val keys = cardObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val accId = key.toLongOrNull() ?: continue
+                    val styleId = cardObj.optString(key, "")
+                    if (styleId.isNotBlank()) put(accId, CardMaterialStyle.fromId(styleId))
+                }
+            }
+        } else current.accountCardStyles
+        val next = current.copy(
+            personalTheme = parsedPersonal,
+            accountCardStyles = parsedCards,
+            updatedAt = System.currentTimeMillis()
+        )
+        store.saveUserPrefs(next, userId)
+        if (activeUserId == userId) {
+            _userPrefs.value = next
+            recompute()
+        }
+        true
+    }
+
     /** Resets Admin rules and clears current user's personal override back to clean Emerald default. */
     fun resetAllToDefault() {
         val freshAdmin = AdminThemeSettings()

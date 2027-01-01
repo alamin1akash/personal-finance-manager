@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,11 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +76,7 @@ fun ThemeStudioScreen(
     language: AppLanguage,
     onApplyAppMode: (AppThemeMode) -> Unit,
     onOpenCardDesigner: () -> Unit,
+    onThemeSaved: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -91,20 +89,7 @@ fun ThemeStudioScreen(
     var draft by remember(userPrefs.personalTheme, adminSettings.defaultTheme) {
         mutableStateOf(userPrefs.personalTheme ?: adminSettings.defaultTheme)
     }
-    var livePreview by remember { mutableStateOf(true) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
-
-    // Push live preview into root FinanceManagerTheme while toggle is ON; clear on exit
-    DisposableEffect(draft, livePreview) {
-        if (livePreview && !isLockedByAdmin) {
-            themeManager.setPreviewOverride(draft)
-        } else {
-            themeManager.setPreviewOverride(null)
-        }
-        onDispose {
-            themeManager.setPreviewOverride(null)
-        }
-    }
 
     // Order card styles with Featured theme first
     val orderedStyles = remember(adminSettings.featuredTheme) {
@@ -166,45 +151,30 @@ fun ThemeStudioScreen(
             }
         }
 
-        // Live Preview Toggle + Interactive Mini Card
+        // Active Theme Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Visibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = if (isBn) "লাইভ প্রিভিউ" else "Live Preview",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (isBn) "সাথে সাথে অ্যাপে পরিবর্তন দেখুন" else "Preview changes instantly across the app",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = livePreview,
-                            onCheckedChange = { livePreview = it },
-                            enabled = !isLockedByAdmin,
-                            modifier = Modifier.testTag("theme_live_preview_switch")
+                    Column {
+                        Text(
+                            text = if (isBn) "নির্বাচিত থিম" else "Selected Theme",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isBn) "পছন্দমতো স্টাইল বেছে নিয়ে প্রয়োগ করুন" else "Choose your preferred style and tap Apply Theme",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    // Mini Card Preview
+                    // Active Card Display
                     ThemedCardSurface(
                         style = effectivePreviewStyle,
                         gradientPreset = effectivePreviewGradient,
@@ -371,7 +341,8 @@ fun ThemeStudioScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -507,6 +478,7 @@ fun ThemeStudioScreen(
                         themeManager.resetUserThemeToDefault()
                         draft = adminSettings.defaultTheme
                         onApplyAppMode(adminSettings.defaultTheme.appMode)
+                        onThemeSaved()
                         val msg = if (isBn) "ডিফল্ট থিমে ফিরে গেছে" else "Reset to default theme"
                         feedbackMessage = msg
                         toast?.show(msg)
@@ -523,6 +495,7 @@ fun ThemeStudioScreen(
                         val applied = themeManager.applyUserTheme(draft)
                         if (applied) {
                             onApplyAppMode(draft.appMode)
+                            onThemeSaved()
                             val msg = if (isBn) "সফলভাবে সেভ হয়েছে" else "Theme applied"
                             feedbackMessage = if (isBn) "থিম সংরক্ষিত ও প্রয়োগ হয়েছে!" else "Theme applied & saved across sessions!"
                             toast?.show(msg)

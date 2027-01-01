@@ -19,25 +19,31 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CurrencyBitcoin
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import java.util.Calendar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +109,8 @@ fun DashboardScreen(
     onAccountClick: ((Account) -> Unit)? = null,
     pendingAutoSyncCount: Int = 0,
     onAutoSyncClick: () -> Unit = {},
+    upcomingBillsCount: Int = 0,
+    onOpenRecurringBills: () -> Unit = {},
     hideBalances: Boolean = false,
     onToggleHideBalances: (() -> Unit)? = null,
     onOpenFamily: (() -> Unit)? = null,
@@ -122,6 +130,46 @@ fun DashboardScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // 0. Compact Greeting & Today's Date Strip
+        item {
+            val greeting = remember(isBn) {
+                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                when {
+                    hour < 12 -> if (isBn) "সুপ্রভাত" else "Good morning"
+                    hour < 17 -> if (isBn) "শুভ অপরাহ্ণ" else "Good afternoon"
+                    else -> if (isBn) "শুভ সন্ধ্যা" else "Good evening"
+                }
+            }
+            val todayLabel = remember(isBn) {
+                CurrencyFormatter.formatDate(System.currentTimeMillis(), isBn)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = greeting,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = if (isBn) "আপনার আর্থিক সারসংক্ষেপ" else "Your financial overview",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = todayLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
         // 1. Hero Total Balance Card
         item {
             NetBalanceHeroCard(
@@ -186,6 +234,69 @@ fun DashboardScreen(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2b. Upcoming / Overdue Recurring Bills Alert Banner
+        if (upcomingBillsCount > 0) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenRecurringBills)
+                        .testTag("dashboard_recurring_bills_banner"),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, LoanOrange.copy(alpha = 0.45f)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = LoanOrange.copy(alpha = 0.1f)
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(LoanOrange.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.EventRepeat,
+                                contentDescription = if (isBn) "বিল রিমাইন্ডার" else "Recurring bills due",
+                                tint = LoanOrange,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isBn) {
+                                    "${CurrencyFormatter.toBengaliDigits(upcomingBillsCount.toString())}টি বিল / EMI পরিশোধের সময় হয়েছে"
+                                } else {
+                                    "$upcomingBillsCount recurring bill(s) due soon"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isBn) "দেখতে ও পরিশোধিত করতে ট্যাপ করুন" else "Tap to review and mark paid",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = LoanOrange
                         )
                     }
                 }
@@ -378,8 +489,9 @@ fun DashboardScreen(
                     .clickable(onClick = onViewLoans)
                     .testTag("dashboard_loans_banner"),
                 shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -463,8 +575,9 @@ fun DashboardScreen(
                         .clickable(onClick = onOpenFamily)
                         .testTag("dashboard_family_banner"),
                     shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -540,6 +653,7 @@ fun DashboardScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(
@@ -548,20 +662,50 @@ fun DashboardScreen(
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = Strings.noTransactions(language),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (isBn) "নতুন আয়, ব্যয় বা ট্রান্সফার যোগ করতে উপরের বোতাম ব্যবহার করুন"
-                            else "Tap a quick action above to log income, expense, or transfer",
+                            text = if (isBn) "প্রথম আয় বা ব্যয় যোগ করে শুরু করুন"
+                            else "Log your first income or expense to start tracking",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onAddIncomeClick,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(if (isBn) "+ আয়" else "+ Income")
+                            }
+                            OutlinedButton(
+                                onClick = onAddExpenseClick,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(if (isBn) "+ ব্যয়" else "+ Expense")
+                            }
+                        }
                     }
                 }
             }
@@ -604,8 +748,9 @@ private fun BalanceCategoryTile(
     Card(
         modifier = modifier.smartBounceClick(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
