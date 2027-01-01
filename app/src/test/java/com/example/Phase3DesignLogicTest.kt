@@ -116,10 +116,25 @@ class Phase3DesignLogicTest {
 
     @Test
     fun maskAccountNumber_masksDigitsSafely() {
-        assertEquals("•••• 1234", WalletHierarchyHelper.maskAccountNumber("1234"))
-        assertEquals("•••• 5678", WalletHierarchyHelper.maskAccountNumber("01711-005678"))
+        assertEquals("**** 1234", WalletHierarchyHelper.maskAccountNumber("1234"))
+        assertEquals("**** 5678", WalletHierarchyHelper.maskAccountNumber("01711-005678"))
         assertEquals("", WalletHierarchyHelper.maskAccountNumber(""))
         assertEquals("", WalletHierarchyHelper.maskAccountNumber("ABCD"))
+    }
+
+    @Test
+    fun genericBankWallet_doesNotAutoLabelAsEasternBankFromKeywords() {
+        val genericBank = Account(
+            id = 99,
+            name = "Bank",
+            nameBn = "ব্যাংক একাউন্ট",
+            type = AccountType.BANK,
+            senderKeywords = "DBBL,City Bank,BRAC,EBL,Islami Bank,UCB,MTB,SCB",
+            last4Digits = "4321"
+        )
+        val provider = WalletHierarchyHelper.resolveProvider(genericBank, WalletCategory.BANK)
+        assertEquals("Bank", provider.second)
+        assertEquals("**** 4321", WalletHierarchyHelper.maskAccountNumber(genericBank.last4Digits))
     }
 
     @Test

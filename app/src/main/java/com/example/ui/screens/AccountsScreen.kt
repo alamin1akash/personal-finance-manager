@@ -436,8 +436,14 @@ private fun WalletCategorySection(
 
                         provider.accounts.forEach { account ->
                             val bal = accountBalances[account.id] ?: 0.0
-                            val subtitle = if (summary.category == WalletCategory.CASH) null
-                            else if (isBn) provider.displayNameBn else provider.displayName
+                            val maskedAcc = WalletHierarchyHelper.maskAccountNumber(account.last4Digits)
+                            val subtitle = when (summary.category) {
+                                WalletCategory.CASH -> null
+                                WalletCategory.BANK -> maskedAcc.ifEmpty {
+                                    if (isBn) "ব্যাংক হিসাব" else "Bank Account"
+                                }
+                                else -> if (isBn) provider.displayNameBn else provider.displayName
+                            }
                             AccountItemCard(
                                 account = account,
                                 balance = bal,

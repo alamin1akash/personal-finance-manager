@@ -675,7 +675,7 @@ fun FamilyHubScreen(
                                 Column {
                                     Text(acc.name, fontWeight = FontWeight.Bold)
                                     Text(
-                                        text = "${acc.type.name}${if (acc.last4Digits.isNotBlank()) " •••• ${acc.last4Digits}" else ""}",
+                                        text = if (acc.last4Digits.isNotBlank()) "**** ${acc.last4Digits.filter { it.isDigit() }.takeLast(4)}" else acc.type.name,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

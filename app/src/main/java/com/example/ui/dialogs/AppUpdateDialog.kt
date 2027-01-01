@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.InstallMobile
@@ -237,16 +236,75 @@ fun AppUpdateDialog(
             )
         },
         title = {
-            Text(
-                text = when {
-                    isMandatory -> if (isBn) "জরুরি আপডেট প্রয়োজন" else "Required Update"
-                    currentRelease?.isUpdateAvailable == true -> if (isBn) "নতুন আপডেট উপলব্ধ" else "Update Available"
-                    else -> if (isBn) "অ্যাপ আপডেট" else "App Updates"
-                },
-                fontWeight = FontWeight.Bold
-            )
+            if (updateStage == InAppUpdateStage.DOWNLOADING) {
+                Text(
+                    text = if (isBn) "আপডেট ডাউনলোড হচ্ছে" else "Downloading Update",
+                    fontWeight = FontWeight.Bold
+                )
+            } else {
+                Text(
+                    text = when {
+                        isMandatory -> if (isBn) "জরুরি আপডেট প্রয়োজন" else "Required Update"
+                        currentRelease?.isUpdateAvailable == true -> if (isBn) "নতুন আপডেট উপলব্ধ" else "Update Available"
+                        else -> if (isBn) "অ্যাপ আপডেট" else "App Updates"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
         },
         text = {
+            if (updateStage == InAppUpdateStage.DOWNLOADING) {
+                val prog = downloadProgress
+                val pct = prog?.let { "${(it * 100).toInt()}%" } ?: "..."
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (prog != null) {
+                        LinearProgressIndicator(
+                            progress = { prog },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .testTag("update_download_progress")
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .testTag("update_download_progress")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val downText = AppUpdateChecker.formatFileSize(downloadedBytes).ifBlank { "0 KB" }
+                        val totText = AppUpdateChecker.formatFileSize(totalBytes)
+                        val sizeProgress = if (totText.isNotBlank()) "$downText / $totText" else downText
+                        Text(
+                            text = "$pct ($sizeProgress)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!isMandatory) {
+                            TextButton(
+                                onClick = { downloadJob?.cancel() },
+                                modifier = Modifier.testTag("update_cancel_download")
+                            ) {
+                                Text(if (isBn) "বাতিল" else "Cancel")
+                            }
+                        }
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -388,8 +446,8 @@ fun AppUpdateDialog(
                                     )
                                 }
 
-                                val whatsNewItems = remember(info.releaseNotes) {
-                                    AppUpdateChecker.extractWhatsNewHeadlines(info.releaseNotes)
+                                val whatsNewItems = remember(info.releaseNotes, isBn) {
+                                    AppUpdateChecker.resolveWhatsNewHeadlines(info.releaseNotes, isBn)
                                 }
                                 if (whatsNewItems.isNotEmpty() && info.isUpdateAvailable) {
                                     Column(
@@ -431,52 +489,7 @@ fun AppUpdateDialog(
                                 // In-app download progress & installer controls
                                 if (info.isUpdateAvailable) {
                                     when (updateStage) {
-                                        InAppUpdateStage.DOWNLOADING -> {
-                                            val prog = downloadProgress
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                if (prog != null) {
-                                                    LinearProgressIndicator(
-                                                        progress = { prog },
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(8.dp)
-                                                            .clip(RoundedCornerShape(99.dp))
-                                                            .testTag("update_download_progress")
-                                                    )
-                                                } else {
-                                                    LinearProgressIndicator(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(8.dp)
-                                                            .clip(RoundedCornerShape(99.dp))
-                                                            .testTag("update_download_progress")
-                                                    )
-                                                }
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    val pct = prog?.let { "${(it * 100).toInt()}%" } ?: "..."
-                                                    val downText = AppUpdateChecker.formatFileSize(downloadedBytes).ifBlank { "0 KB" }
-                                                    val totText = AppUpdateChecker.formatFileSize(totalBytes)
-                                                    val detail = if (totText.isNotBlank()) "$downText / $totText" else downText
-                                                    Text(
-                                                        text = if (isBn) "ডাউনলোড হচ্ছে: $pct ($detail)" else "Downloading: $pct ($detail)",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                    TextButton(
-                                                        onClick = { downloadJob?.cancel() },
-                                                        modifier = Modifier.testTag("update_cancel_download")
-                                                    ) {
-                                                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                        Spacer(modifier = Modifier.width(2.dp))
-                                                        Text(if (isBn) "বাতিল" else "Cancel")
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        InAppUpdateStage.DOWNLOADING -> Unit
 
                                         InAppUpdateStage.NEEDS_PERMISSION -> {
                                             SurfaceBanner(
@@ -598,6 +611,7 @@ fun AppUpdateDialog(
                         )
                     }
                 }
+            }
             }
         },
         confirmButton = {

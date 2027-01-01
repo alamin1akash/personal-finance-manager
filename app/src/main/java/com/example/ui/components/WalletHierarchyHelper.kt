@@ -83,17 +83,23 @@ object WalletHierarchyHelper {
     }
 
     fun resolveProvider(account: Account, category: WalletCategory): Triple<String, String, String> {
+        val nameText = "${account.name} ${account.nameBn}".lowercase()
         val text = "${account.name} ${account.nameBn} ${account.senderKeywords}".lowercase()
         return when (category) {
             WalletCategory.CASH -> Triple("cash", "Cash", "ক্যাশ")
             WalletCategory.BANK -> when {
-                text.contains("eastern") || text.contains("ebl") -> Triple("ebl", "Eastern Bank", "ইস্টার্ন ব্যাংক")
-                text.contains("pubali") -> Triple("pubali", "Pubali Bank", "পূবালী ব্যাংক")
-                text.contains("nrbc") || text.contains("nrb commercial") -> Triple("nrbc", "NRBC Bank", "এনআরবিসি ব্যাংক")
-                text.contains("city bank") || text.contains("citytouch") || text.contains("city") -> Triple("city", "City Bank", "সিটি ব্যাংক")
-                text.contains("dbbl") || text.contains("dutch") -> Triple("dbbl", "DBBL", "ডাচ্-বাংলা ব্যাংক")
-                text.contains("brac") -> Triple("brac", "BRAC Bank", "ব্র্যাক ব্যাংক")
-                text.contains("islami") || text.contains("ibbl") -> Triple("ibbl", "Islami Bank", "ইসলামী ব্যাংক")
+                nameText.contains("eastern") || Regex("\\bebl\\b").containsMatchIn(nameText) ->
+                    Triple("ebl", "Eastern Bank", "ইস্টার্ন ব্যাংক")
+                nameText.contains("pubali") -> Triple("pubali", "Pubali Bank", "পূবালী ব্যাংক")
+                nameText.contains("nrbc") || nameText.contains("nrb commercial") ->
+                    Triple("nrbc", "NRBC Bank", "এনআরবিসি ব্যাংক")
+                nameText.contains("city bank") || nameText.contains("citytouch") || nameText.contains("city") ->
+                    Triple("city", "City Bank", "সিটি ব্যাংক")
+                nameText.contains("dbbl") || nameText.contains("dutch") ->
+                    Triple("dbbl", "DBBL", "ডাচ্-বাংলা ব্যাংক")
+                nameText.contains("brac") -> Triple("brac", "BRAC Bank", "ব্র্যাক ব্যাংক")
+                nameText.contains("islami") || nameText.contains("ibbl") ->
+                    Triple("ibbl", "Islami Bank", "ইসলামী ব্যাংক")
                 else -> Triple("bank_${account.name.trim().lowercase()}", account.name.trim(), account.nameBn.trim())
             }
             WalletCategory.MFS -> when {
@@ -119,7 +125,7 @@ object WalletHierarchyHelper {
 
     fun maskAccountNumber(last4Digits: String): String {
         val cleaned = last4Digits.filter { it.isDigit() }.takeLast(4)
-        return if (cleaned.isEmpty()) "" else "•••• $cleaned"
+        return if (cleaned.isEmpty()) "" else "**** $cleaned"
     }
 
     fun buildOverview(

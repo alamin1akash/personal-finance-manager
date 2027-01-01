@@ -173,9 +173,16 @@ class MainActivity : FragmentActivity() {
     private val familyViewModel: FamilySyncViewModel by viewModels()
     private val adminViewModel: AdminViewModel by viewModels()
 
+    private var openHomeAfterUpdateSignal by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent?.getBooleanExtra(AppUpdateChecker.EXTRA_OPEN_HOME_AFTER_UPDATE, false) == true ||
+            AppUpdateChecker.consumeOpenHomeAfterUpdate(applicationContext)
+        ) {
+            openHomeAfterUpdateSignal = true
+        }
 
         setContent {
             val themeManager = remember { ThemeStudioManager(DynamicThemeStore(applicationContext)) }
@@ -207,7 +214,9 @@ class MainActivity : FragmentActivity() {
                             adminViewModel = adminViewModel,
                             themeManager = themeManager,
                             profileManager = profileManager,
-                            brandingManager = brandingManager
+                            brandingManager = brandingManager,
+                            openHomeAfterUpdate = openHomeAfterUpdateSignal,
+                            onConsumedOpenHomeAfterUpdate = { openHomeAfterUpdateSignal = false }
                         )
                         SuccessToastHost(
                             controller = toastController,
@@ -216,6 +225,16 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(AppUpdateChecker.EXTRA_OPEN_HOME_AFTER_UPDATE, false) ||
+            AppUpdateChecker.consumeOpenHomeAfterUpdate(applicationContext)
+        ) {
+            openHomeAfterUpdateSignal = true
         }
     }
 }
@@ -228,7 +247,9 @@ fun MainApp(
     adminViewModel: AdminViewModel,
     themeManager: ThemeStudioManager,
     profileManager: UserProfileManager,
-    brandingManager: AppIconBrandingManager
+    brandingManager: AppIconBrandingManager,
+    openHomeAfterUpdate: Boolean = false,
+    onConsumedOpenHomeAfterUpdate: () -> Unit = {}
 ) {
     var currentScreen by remember { mutableStateOf(AppScreen.WELCOME) }
     var reportsInitialSubTab by remember { mutableStateOf(0) }
@@ -410,6 +431,19 @@ fun MainApp(
 
     val isPortalScreen = currentScreen == AppScreen.WELCOME || currentScreen == AppScreen.ADMIN_CONSOLE
 
+    // If app restarted automatically after an in-app update while already running, open Home directly
+    LaunchedEffect(openHomeAfterUpdate, showSplash) {
+        if (openHomeAfterUpdate && !showSplash) {
+            val hasValidSession = authState is AuthUiState.SignedIn ||
+                adminAuthState is AdminAuthState.Authorized
+            if (hasValidSession) {
+                currentScreen = AppScreen.DASHBOARD
+                toast?.show(if (isBn) "অ্যাপ আপডেট সম্পন্ন হয়েছে" else "App updated successfully")
+            }
+            onConsumedOpenHomeAfterUpdate()
+        }
+    }
+
     if (showSplash) {
         SplashScreen(
             language = language,
@@ -417,14 +451,20 @@ fun MainApp(
                 val hasValidSession = authState is AuthUiState.SignedIn ||
                     adminAuthState is AdminAuthState.Authorized
                 val lockConfigured = BiometricAuthManager.isAppLockConfigured(context)
+                val openHomeNow = openHomeAfterUpdate || AppUpdateChecker.consumeOpenHomeAfterUpdate(context)
                 when (LaunchFlowController.resolveDestination(hasValidSession, lockConfigured)) {
                     LaunchDestination.BIOMETRIC_LOCK -> {
                         isAppLocked = true
-                        currentScreen = resolveActiveScreen()
+                        currentScreen = if (openHomeNow) AppScreen.DASHBOARD else resolveActiveScreen()
                     }
                     LaunchDestination.DASHBOARD -> {
                         isAppLocked = false
-                        currentScreen = resolveActiveScreen()
+                        currentScreen = if (openHomeNow) {
+                            toast?.show(if (isBn) "অ্যাপ আপডেট সম্পন্ন হয়েছে" else "App updated successfully")
+                            AppScreen.DASHBOARD
+                        } else {
+                            resolveActiveScreen()
+                        }
                     }
                     LaunchDestination.LOGIN -> {
                         // Always land directly on the Login screen when signed out
@@ -432,6 +472,7 @@ fun MainApp(
                         currentScreen = AppScreen.WELCOME
                     }
                 }
+                if (openHomeAfterUpdate) onConsumedOpenHomeAfterUpdate()
                 showSplash = false
             }
         )

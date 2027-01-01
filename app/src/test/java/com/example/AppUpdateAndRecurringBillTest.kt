@@ -140,6 +140,36 @@ class AppUpdateAndRecurringBillTest {
             ),
             items
         )
+
+        val techOnly = """
+            * Support built-in Kotlin AGP plugin
+            * Bump Gradle wrapper and Robolectric
+            **Full Changelog**: https://github.com/user/repo/compare/v1.0...v1.1
+        """.trimIndent()
+        assertTrue(AppUpdateChecker.extractWhatsNewHeadlines(techOnly).isEmpty())
+        assertEquals(
+            AppUpdateChecker.FIXED_WHATS_NEW_EN,
+            AppUpdateChecker.resolveWhatsNewHeadlines(techOnly, isBn = false)
+        )
+        assertEquals(
+            AppUpdateChecker.FIXED_WHATS_NEW_BN,
+            AppUpdateChecker.resolveWhatsNewHeadlines(techOnly, isBn = true)
+        )
+    }
+
+    @Test
+    fun packageReplacedReceiver_marksOpenHomeAfterUpdateAndConsumesOnce() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        AppUpdateChecker.consumeOpenHomeAfterUpdate(context)
+        AppUpdateChecker.markPendingUpdateInstall(context)
+        assertTrue(AppUpdateChecker.consumePendingUpdateInstall(context))
+        assertFalse(AppUpdateChecker.consumePendingUpdateInstall(context))
+
+        val receiver = com.example.service.PackageReplacedReceiver()
+        receiver.onReceive(context, android.content.Intent(android.content.Intent.ACTION_MY_PACKAGE_REPLACED))
+
+        assertTrue(AppUpdateChecker.consumeOpenHomeAfterUpdate(context))
+        assertFalse(AppUpdateChecker.consumeOpenHomeAfterUpdate(context))
     }
 
     @Test

@@ -186,5 +186,9 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
           name: My Finance ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
-          generate_release_notes: true
+          body: |
+            - In-app automatic update & restart to Home
+            - Wallet Send & Receive for Own Account, Others (UID), and Family
+            - Dedicated Wallet Management & Crypto category support
+            - Performance, security, and UI stability improvements
           files: apk_out/*.apk

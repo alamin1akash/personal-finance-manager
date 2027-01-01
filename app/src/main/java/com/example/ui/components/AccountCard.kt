@@ -63,11 +63,21 @@ fun AccountItemCard(
         AccountType.NAGAD -> "Nagad"
         AccountType.OTHER -> if (isBn) "ক্রিপ্টো ওয়ালেট" else "Crypto Wallet"
     }
-    val subtitle = buildString {
-        append(subtitleOverride ?: defaultTypeLabel)
-        if (masked.isNotEmpty()) {
-            append(" • ")
-            append(masked)
+    val subtitle = when {
+        subtitleOverride != null && subtitleOverride == masked -> masked
+        subtitleOverride != null -> buildString {
+            append(subtitleOverride)
+            if (masked.isNotEmpty()) {
+                append(" • ")
+                append(masked)
+            }
+        }
+        else -> buildString {
+            append(defaultTypeLabel)
+            if (masked.isNotEmpty()) {
+                append(" • ")
+                append(masked)
+            }
         }
     }
 

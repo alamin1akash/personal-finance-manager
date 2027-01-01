@@ -54,9 +54,12 @@ sealed class ApkInstallLaunchResult {
  */
 object AppUpdateChecker {
     const val DEFAULT_GITHUB_REPO = "alamin1akash/personal-finance-manager"
+    const val EXTRA_OPEN_HOME_AFTER_UPDATE = "extra_open_home_after_update"
     private const val PREFS_NAME = "my_finance_update_prefs"
     private const val KEY_GITHUB_REPO = "github_releases_repo"
     private const val KEY_LAST_CHECKED_AT = "last_checked_at"
+    private const val KEY_PENDING_UPDATE_INSTALL = "pending_update_install"
+    private const val KEY_OPEN_HOME_AFTER_UPDATE = "open_home_after_update"
     private const val UPDATES_SUBDIR = "updates"
     private const val UPDATE_APK_FILENAME = "my-finance-update.apk"
 
@@ -113,6 +116,39 @@ object AppUpdateChecker {
     fun getLastCheckedAt(context: Context): Long {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getLong(KEY_LAST_CHECKED_AT, 0L)
+    }
+
+    fun markPendingUpdateInstall(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING_UPDATE_INSTALL, true)
+            .apply()
+    }
+
+    fun consumePendingUpdateInstall(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pending = prefs.getBoolean(KEY_PENDING_UPDATE_INSTALL, false)
+        if (pending) {
+            prefs.edit().putBoolean(KEY_PENDING_UPDATE_INSTALL, false).apply()
+        }
+        return pending
+    }
+
+    fun markOpenHomeAfterUpdate(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_OPEN_HOME_AFTER_UPDATE, true)
+            .putBoolean(KEY_PENDING_UPDATE_INSTALL, false)
+            .apply()
+    }
+
+    fun consumeOpenHomeAfterUpdate(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val shouldOpen = prefs.getBoolean(KEY_OPEN_HOME_AFTER_UPDATE, false)
+        if (shouldOpen) {
+            prefs.edit().putBoolean(KEY_OPEN_HOME_AFTER_UPDATE, false).apply()
+        }
+        return shouldOpen
     }
 
     fun normalizeRepoSlug(raw: String): String {
@@ -180,19 +216,39 @@ object AppUpdateChecker {
             combined.contains("[MANDATORY]")
     }
 
+    val FIXED_WHATS_NEW_EN = listOf(
+        "In-app automatic update & restart to Home",
+        "Wallet Send & Receive for Own Account, Others (UID) & Family",
+        "Improved Bank wallet view & Settings Wallet Manager",
+        "Security, login keyboard & performance improvements"
+    )
+
+    val FIXED_WHATS_NEW_BN = listOf(
+        "অ্যাপের ভেতরেই অটো আপডেট ও হোমে রিস্টার্ট সুবিধা",
+        "ওয়ালেটে সেন্ড ও রিসিভ (নিজের, UID ও পরিবার)",
+        "ব্যাংক ওয়ালেট ডিসপ্লে ও সেটিংস ওয়ালেট ম্যানেজার উন্নতি",
+        "লগইন কিবোর্ড, নিরাপত্তা ও পারফরম্যান্স উন্নতি"
+    )
+
+    private val TECH_NOISE_KEYWORDS = listOf(
+        "kotlin", "built-in", "builtin", "gradle", "ksp", "agp", "robolectric",
+        "workflow", "github actions", "lint", "proguard", "manifest", "refactor",
+        "chore", "ci/", "ci ", "merge pull", "merge branch", "unit test",
+        "dependency", "dependencies", "sdk ", "jvm", "compile"
+    )
+
     /**
-     * Extracts ONLY crisp headline bullet items for the "What's New" section,
-     * stripping GitHub auto-generated headers, Full Changelog links, PR URLs,
-     * contributor @mentions, and required/force metadata tags.
+     * Extracts clean user-facing headline bullets for "What's New",
+     * stripping GitHub boilerplate, URLs, @mentions, and technical/build lines
+     * (e.g. "built-in kotlin", Gradle, CI, or test commits).
      */
-    fun extractWhatsNewHeadlines(rawNotes: String, maxItems: Int = 8): List<String> {
+    fun extractWhatsNewHeadlines(rawNotes: String, maxItems: Int = 6): List<String> {
         if (rawNotes.isBlank()) return emptyList()
         val results = mutableListOf<String>()
         for (rawLine in rawNotes.lines()) {
             val trimmed = rawLine.trim()
             if (trimmed.isEmpty()) continue
             val lower = trimmed.lowercase(java.util.Locale.US)
-            // Skip GitHub section headers, full changelog links, new contributors boilerplate, and horizontal rules
             if (lower.startsWith("## ") || lower.startsWith("# ") ||
                 lower.startsWith("### ") ||
                 lower.contains("full changelog") ||
@@ -201,14 +257,11 @@ object AppUpdateChecker {
                 trimmed.startsWith("---") || trimmed.startsWith("***")
             ) continue
 
-            // Remove leading markdown bullets/numbering and bracketed control tags
-            var line = trimmed
+            val line = trimmed
                 .replace(Regex("^[-*•+]\\s+"), "")
                 .replace(Regex("^\\d+[.)]\\s+"), "")
                 .replace(Regex("\\[(REQUIRED|FORCE|MANDATORY)]", RegexOption.IGNORE_CASE), "")
-                // Strip GitHub PR suffix: " by @user in https://github.com/.../pull/12"
                 .replace(Regex("\\s+by\\s+@[A-Za-z0-9-]+\\s+in\\s+https?://\\S+", RegexOption.IGNORE_CASE), "")
-                // Strip bare trailing URLs and markdown bold/code ticks
                 .replace(Regex("\\s+in\\s+https?://\\S+", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("https?://\\S+"), "")
                 .replace("**", "")
@@ -218,13 +271,25 @@ object AppUpdateChecker {
                 .trimEnd('.', ':', ';', '-')
                 .trim()
 
-            if (line.length < 3) continue
+            if (line.length < 4) continue
+            val lineLower = line.lowercase(java.util.Locale.US)
+            if (TECH_NOISE_KEYWORDS.any { lineLower.contains(it) }) continue
+
             if (results.none { it.equals(line, ignoreCase = true) }) {
                 results.add(line)
             }
             if (results.size >= maxItems) break
         }
         return results
+    }
+
+    /**
+     * Always returns clean, fixed user-facing What's New headlines when release notes
+     * are empty or contain only technical/build commit messages.
+     */
+    fun resolveWhatsNewHeadlines(rawNotes: String, isBn: Boolean): List<String> {
+        val cleaned = extractWhatsNewHeadlines(rawNotes)
+        return if (cleaned.isNotEmpty()) cleaned else if (isBn) FIXED_WHATS_NEW_BN else FIXED_WHATS_NEW_EN
     }
 
     fun parseReleaseJson(jsonBody: String, currentVersion: String): AppReleaseInfo {
@@ -454,6 +519,7 @@ object AppUpdateChecker {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            markPendingUpdateInstall(context)
             context.startActivity(installIntent)
             ApkInstallLaunchResult.Launched
         } catch (e: Exception) {

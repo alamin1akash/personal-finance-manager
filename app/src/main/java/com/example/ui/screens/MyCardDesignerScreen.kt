@@ -109,7 +109,7 @@ fun MyCardDesignerScreen(
                                 if (isBn) "গ্লোবাল লক চালু থাকা অবস্থায় ব্যক্তিগত কার্ড স্টাইল সংরক্ষিত থাকবে।"
                                 else "Global Lock active: your custom card assignments stay saved until unlocked."
                             } else {
-                                if (isBn) "Eastern Bank, City Bank, bKash বা Nagad-এ আলাদা স্টাইল দিন।"
+                                if (isBn) "প্রতিটি ব্যাংক, bKash, Nagad বা ক্যাশ ওয়ালেটে আলাদা স্টাইল দিন।"
                                 else "Give each Bank, MFS, or Cash wallet its own distinctive material."
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -197,7 +197,7 @@ fun MyCardDesignerScreen(
                                         color = fg
                                     )
                                     Text(
-                                        text = "${account.type.name}${if (account.last4Digits.isNotBlank()) " •••• ${account.last4Digits}" else ""}",
+                                        text = if (account.last4Digits.isNotBlank()) "**** ${account.last4Digits.filter { it.isDigit() }.takeLast(4)}" else account.type.name,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = subFg
                                     )
