@@ -9,19 +9,21 @@ import com.example.data.model.AccountType
 import com.example.data.model.Budget
 import com.example.data.model.Category
 import com.example.data.model.CategoryType
+import com.example.data.model.InvoiceRecord
+import com.example.data.model.JournalEntry
 import com.example.data.model.Loan
 import com.example.data.model.LoanPayment
 import com.example.data.model.LoanStatus
 import com.example.data.model.LoanType
+import com.example.data.model.P2pPaymentRequest
 import com.example.data.model.PendingTransaction
 import com.example.data.model.PendingTxStatus
 import com.example.data.model.RecurringBill
 import com.example.data.model.SavingsGoal
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionDetail
-import com.example.data.model.TransactionType
-import com.example.data.model.JournalEntry
 import com.example.data.model.TransactionRevision
+import com.example.data.model.TransactionType
 import com.example.data.repository.FinanceBackupSnapshot
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.TransactionOperationResult
@@ -174,6 +176,65 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     val pendingOutboxCount: StateFlow<Int> = repository.pendingOutboxCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val allInvoices: StateFlow<List<InvoiceRecord>> = repository.allInvoices
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allP2pRequests: StateFlow<List<P2pPaymentRequest>> = repository.allP2pRequests
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createPaymentRequest(
+        targetUserId: String,
+        amount: Double,
+        note: String = "",
+        accountId: Long? = null,
+        onComplete: (P2pPaymentRequest?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val profile = com.example.util.UserProfileStore.getUserProfile(getApplication())
+            val myUid = profile.uid.ifBlank { "USR-" + Math.abs(profile.name.hashCode()).toString().takeLast(6) }
+            val req = repository.createP2pPaymentRequest(
+                requesterUserId = myUid,
+                requesterName = profile.name.ifBlank { "Requester" },
+                payerUserId = targetUserId,
+                amount = amount,
+                note = note,
+                requesterAccountId = accountId
+            )
+            onComplete(req)
+        }
+    }
+
+    fun acceptPaymentRequest(
+        requestId: String,
+        payerAccountId: Long,
+        note: String = "",
+        onResult: (TransactionOperationResult) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val profile = com.example.util.UserProfileStore.getUserProfile(getApplication())
+            val myUid = profile.uid.ifBlank { "USR-" + Math.abs(profile.name.hashCode()).toString().takeLast(6) }
+            val result = repository.acceptP2pPaymentRequest(
+                requestId = requestId,
+                payerAccountId = payerAccountId,
+                payerUserId = myUid,
+                payerName = profile.name.ifBlank { "Payer" },
+                note = note
+            )
+            onResult(result)
+        }
+    }
+
+    fun declinePaymentRequest(
+        requestId: String,
+        reason: String = "Declined by user",
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val success = repository.declineP2pPaymentRequest(requestId, reason)
+            onComplete(success)
+        }
+    }
 
     // Exact poysha wallet balances (converted to BDT Double strictly at the UI boundary)
     val accountBalancesPoysha: StateFlow<Map<Long, Long>> = combine(
