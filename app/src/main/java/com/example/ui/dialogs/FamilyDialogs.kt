@@ -94,7 +94,7 @@ fun InviteQrDialog(
     invitation: FamilyInvitation,
     language: AppLanguage,
     onDismiss: () -> Unit,
-    onRevoke: () -> Unit
+    onRevoke: (() -> Unit)? = null
 ) {
     val isBn = language == AppLanguage.BN
     AlertDialog(
@@ -133,10 +133,12 @@ fun InviteQrDialog(
             Button(onClick = onDismiss) { Text(if (isBn) "সম্পন্ন" else "Done") }
         },
         dismissButton = {
-            TextButton(onClick = {
-                onRevoke()
-                onDismiss()
-            }) { Text(if (isBn) "বাতিল করুন" else "Revoke") }
+            if (onRevoke != null) {
+                TextButton(onClick = {
+                    onRevoke()
+                    onDismiss()
+                }) { Text(if (isBn) "বাতিল করুন" else "Revoke") }
+            }
         }
     )
 }

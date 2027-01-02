@@ -277,4 +277,54 @@ interface FinanceDao {
 
     @Query("DELETE FROM accounts")
     suspend fun deleteAllAccounts()
+
+    // Invoices (Persistent Storage)
+    @Query("SELECT * FROM invoices ORDER BY date DESC, id DESC")
+    fun getAllInvoices(): Flow<List<com.example.data.model.InvoiceRecord>>
+
+    @Query("SELECT * FROM invoices ORDER BY date DESC, id DESC")
+    suspend fun getAllInvoicesSnapshot(): List<com.example.data.model.InvoiceRecord>
+
+    @Query("SELECT * FROM invoices WHERE invoiceNumber = :invoiceNumber LIMIT 1")
+    suspend fun getInvoiceByNumber(invoiceNumber: String): com.example.data.model.InvoiceRecord?
+
+    @Query("SELECT * FROM invoices WHERE transactionId = :transactionId LIMIT 1")
+    suspend fun getInvoiceByTransactionId(transactionId: Long): com.example.data.model.InvoiceRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertInvoice(invoice: com.example.data.model.InvoiceRecord): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertInvoices(invoices: List<com.example.data.model.InvoiceRecord>)
+
+    @Update
+    suspend fun updateInvoice(invoice: com.example.data.model.InvoiceRecord)
+
+    @Query("UPDATE invoices SET pdfFilePath = :pdfPath, updatedAt = :updatedAt WHERE invoiceNumber = :invoiceNumber")
+    suspend fun updateInvoicePdfPath(invoiceNumber: String, pdfPath: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM invoices")
+    suspend fun deleteAllInvoices()
+
+    // P2P Payment Requests (UID / QR with balance-checked accept)
+    @Query("SELECT * FROM p2p_payment_requests ORDER BY createdAt DESC, id DESC")
+    fun getAllP2pRequests(): Flow<List<com.example.data.model.P2pPaymentRequest>>
+
+    @Query("SELECT * FROM p2p_payment_requests ORDER BY createdAt DESC, id DESC")
+    suspend fun getAllP2pRequestsSnapshot(): List<com.example.data.model.P2pPaymentRequest>
+
+    @Query("SELECT * FROM p2p_payment_requests WHERE requestId = :requestId LIMIT 1")
+    suspend fun getP2pRequestById(requestId: String): com.example.data.model.P2pPaymentRequest?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertP2pRequest(request: com.example.data.model.P2pPaymentRequest): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertP2pRequests(requests: List<com.example.data.model.P2pPaymentRequest>)
+
+    @Update
+    suspend fun updateP2pRequest(request: com.example.data.model.P2pPaymentRequest)
+
+    @Query("DELETE FROM p2p_payment_requests")
+    suspend fun deleteAllP2pRequests()
 }

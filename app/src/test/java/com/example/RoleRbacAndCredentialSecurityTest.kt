@@ -63,21 +63,44 @@ class RoleRbacAndCredentialSecurityTest {
     }
 
     @Test
-    fun familyOwnerAndSuperAdmin_retainPermittedCapabilities() {
+    fun familyOwnerIsReadOnlyAdminAndSuperAdminHasFullControl() {
         val owner = AppAccessRole.FAMILY_OWNER
         assertFalse(RoleAccessPolicy.isMemberRestricted(owner))
+        assertTrue(RoleAccessPolicy.isAdminReadOnly(owner))
+        assertTrue(RoleAccessPolicy.canViewFamilyDetails(owner))
         assertFalse(RoleAccessPolicy.canAccessAdminConsole(owner))
-        assertTrue(RoleAccessPolicy.canManageFamily(owner))
-        assertTrue(RoleAccessPolicy.canManageWallets(owner))
-        assertTrue(RoleAccessPolicy.canCustomizeStudio(owner))
-        assertTrue(RoleAccessPolicy.canManageSecurityBackups(owner))
-        assertTrue(RoleAccessPolicy.canConfigureAutoSync(owner))
-        assertTrue(RoleAccessPolicy.canManageDevices(owner))
-        assertTrue(RoleAccessPolicy.canViewPrivateWalletsInFamily(owner))
+        assertFalse(RoleAccessPolicy.canEditSystemOrAdminControls(owner))
+        assertFalse(RoleAccessPolicy.canManageFamily(owner))
+        assertFalse(RoleAccessPolicy.canManageWallets(owner))
+        assertFalse(RoleAccessPolicy.canCustomizeStudio(owner))
+        assertFalse(RoleAccessPolicy.canManageSecurityBackups(owner))
+        assertFalse(RoleAccessPolicy.canConfigureAutoSync(owner))
+        assertFalse(RoleAccessPolicy.canManageDevices(owner))
+        assertFalse(RoleAccessPolicy.canViewPrivateWalletsInFamily(owner))
+
+        // Unknown / unverified null role fails closed
+        assertFalse(RoleAccessPolicy.canAccessAdminConsole(null))
+        assertFalse(RoleAccessPolicy.canEditSystemOrAdminControls(null))
+        assertFalse(RoleAccessPolicy.canManageFamily(null))
+        assertFalse(RoleAccessPolicy.canManageWallets(null))
+        assertFalse(RoleAccessPolicy.canCustomizeStudio(null))
+        assertFalse(RoleAccessPolicy.canManageSecurityBackups(null))
+        assertFalse(RoleAccessPolicy.canConfigureAutoSync(null))
+        assertFalse(RoleAccessPolicy.canManageDevices(null))
+        assertFalse(RoleAccessPolicy.canViewPrivateWalletsInFamily(null))
 
         val admin = AppAccessRole.SUPER_ADMIN
+        assertFalse(RoleAccessPolicy.isAdminReadOnly(admin))
         assertTrue(RoleAccessPolicy.canAccessAdminConsole(admin))
+        assertTrue(RoleAccessPolicy.canEditSystemOrAdminControls(admin))
         assertTrue(RoleAccessPolicy.canManageFamily(admin))
+        assertTrue(RoleAccessPolicy.canViewFamilyDetails(admin))
+        assertTrue(RoleAccessPolicy.canManageWallets(admin))
+        assertTrue(RoleAccessPolicy.canCustomizeStudio(admin))
+        assertTrue(RoleAccessPolicy.canManageSecurityBackups(admin))
+        assertTrue(RoleAccessPolicy.canConfigureAutoSync(admin))
+        assertTrue(RoleAccessPolicy.canManageDevices(admin))
+        assertTrue(RoleAccessPolicy.canViewPrivateWalletsInFamily(admin))
         assertTrue(RoleAccessPolicy.canViewAdminPortalShortcut(isSignedIn = true, isSuperAdmin = true))
     }
 

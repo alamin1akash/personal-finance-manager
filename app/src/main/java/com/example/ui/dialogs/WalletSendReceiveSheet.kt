@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -139,7 +141,8 @@ fun WalletSendReceiveSheet(
         date: Long,
         note: String,
         onResult: (TransactionOperationResult) -> Unit
-    ) -> Unit
+    ) -> Unit,
+    onOpenQrRequestSheet: (() -> Unit)? = null
 ) {
     val isBn = language == AppLanguage.BN
     val isSend = direction == WalletFlowDirection.SEND
@@ -245,6 +248,36 @@ fun WalletSendReceiveSheet(
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = Strings.cancel(language))
+                }
+            }
+
+            if (!isSend && onOpenQrRequestSheet != null) {
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenQrRequestSheet()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("wallet_receive_open_qr_request"),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCode2,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isBn) "UID / QR কোড দিয়ে টাকার অনুরোধ করুন" else "Request Money via UID / QR Code",
+                        color = accentColor,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

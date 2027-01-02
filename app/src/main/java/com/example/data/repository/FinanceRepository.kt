@@ -5,15 +5,19 @@ import com.example.data.dao.FinanceDao
 import com.example.data.dao.LedgerDao
 import com.example.data.database.AppDatabase
 import com.example.data.model.Account
+import com.example.data.model.AccountType
 import com.example.data.model.Budget
 import com.example.data.model.Category
 import com.example.data.model.CategoryType
+import com.example.data.model.InvoiceRecord
 import com.example.data.model.JournalEntry
 import com.example.data.model.JournalLine
 import com.example.data.model.Loan
 import com.example.data.model.LoanPayment
 import com.example.data.model.LoanStatus
 import com.example.data.model.LoanType
+import com.example.data.model.P2pPaymentRequest
+import com.example.data.model.P2pQrHelper
 import com.example.data.model.PendingTransaction
 import com.example.data.model.PendingTxStatus
 import com.example.data.model.RecurringBill
@@ -58,7 +62,9 @@ data class FinanceBackupSnapshot(
     val pendingTransactions: List<PendingTransaction>,
     val journalEntries: List<JournalEntry> = emptyList(),
     val journalLines: List<JournalLine> = emptyList(),
-    val transactionRevisions: List<TransactionRevision> = emptyList()
+    val transactionRevisions: List<TransactionRevision> = emptyList(),
+    val invoices: List<InvoiceRecord> = emptyList(),
+    val p2pRequests: List<P2pPaymentRequest> = emptyList()
 )
 
 class FinanceRepository(
@@ -88,6 +94,8 @@ class FinanceRepository(
         ledgerDao?.getAllSubCategories() ?: emptyFlow()
     val pendingOutboxCount: Flow<Int> =
         ledgerDao?.getPendingOutboxCount() ?: flowOf(0)
+    val allInvoices: Flow<List<InvoiceRecord>> = dao.getAllInvoices()
+    val allP2pRequests: Flow<List<P2pPaymentRequest>> = dao.getAllP2pRequests()
 
     fun getRecentTransactions(limit: Int): Flow<List<Transaction>> =
         dao.getRecentTransactions(limit)
@@ -187,14 +195,26 @@ class FinanceRepository(
         return Money.fromPoysha(calculateAccountBalancePoysha(accountId, excludeTransactionId))
     }
 
-    // Accounts
+    // Accounts (Enforces Single Active Cash Wallet rule at repository layer)
+    suspend fun hasActiveCashAccount(excludeAccountId: Long? = null): Boolean {
+        return dao.getAllAccountsSnapshot().any {
+            !it.isArchived && it.type == AccountType.CASH && (excludeAccountId == null || it.id != excludeAccountId)
+        }
+    }
+
     suspend fun insertAccount(account: Account): Long = runAtomic {
+        if (!account.isArchived && account.type == AccountType.CASH && hasActiveCashAccount()) {
+            throw IllegalStateException("Cash is a single wallet option. Multiple or sub-cash accounts are not allowed.")
+        }
         val id = dao.insertAccount(account)
         enqueueOutbox("ACCOUNT", id, "UPSERT", account.name)
         id
     }
 
     suspend fun updateAccount(account: Account) = runAtomic {
+        if (!account.isArchived && account.type == AccountType.CASH && hasActiveCashAccount(excludeAccountId = account.id)) {
+            throw IllegalStateException("Cash is a single wallet option. Another active Cash wallet already exists.")
+        }
         dao.updateAccount(account)
         enqueueOutbox("ACCOUNT", account.id, "UPSERT", account.name)
     }
@@ -205,6 +225,9 @@ class FinanceRepository(
     }
 
     suspend fun restoreAccount(account: Account) = runAtomic {
+        if (account.type == AccountType.CASH && hasActiveCashAccount(excludeAccountId = account.id)) {
+            throw IllegalStateException("Cash is a single wallet option. Another active Cash wallet already exists.")
+        }
         dao.updateAccount(account.copy(isArchived = false))
         enqueueOutbox("ACCOUNT", account.id, "UPSERT", "RESTORE ${account.name}")
     }
@@ -256,7 +279,9 @@ class FinanceRepository(
                 note = note
             )
             val id = dao.insertTransaction(tx)
-            postJournal(LedgerEngine.draftForTransaction(tx.copy(id = id)))
+            val savedTx = tx.copy(id = id)
+            postJournal(LedgerEngine.draftForTransaction(savedTx))
+            persistInvoiceForTransaction(savedTx)
             enqueueOutbox("TRANSACTION", id, "UPSERT", "INCOME $amountPoysha")
             TransactionOperationResult.Success(id)
         }
@@ -297,7 +322,9 @@ class FinanceRepository(
                 note = note
             )
             val id = dao.insertTransaction(tx)
-            postJournal(LedgerEngine.draftForTransaction(tx.copy(id = id)))
+            val savedTx = tx.copy(id = id)
+            postJournal(LedgerEngine.draftForTransaction(savedTx))
+            persistInvoiceForTransaction(savedTx)
             enqueueOutbox("TRANSACTION", id, "UPSERT", "EXPENSE $amountPoysha")
             TransactionOperationResult.Success(id)
         }
@@ -341,7 +368,9 @@ class FinanceRepository(
                 note = note.ifBlank { "Account Transfer" }
             )
             val id = dao.insertTransaction(transferTx)
-            postJournal(LedgerEngine.draftForTransaction(transferTx.copy(id = id)))
+            val savedTx = transferTx.copy(id = id)
+            postJournal(LedgerEngine.draftForTransaction(savedTx))
+            persistInvoiceForTransaction(savedTx)
             enqueueOutbox("TRANSACTION", id, "UPSERT", "TRANSFER $amountPoysha")
             TransactionOperationResult.Success(id)
         }
@@ -829,7 +858,9 @@ class FinanceRepository(
         pendingTransactions = dao.getAllPendingTransactionsSnapshot(),
         journalEntries = ledgerDao?.getAllJournalEntriesSnapshot() ?: emptyList(),
         journalLines = ledgerDao?.getAllJournalLinesSnapshot() ?: emptyList(),
-        transactionRevisions = ledgerDao?.getAllRevisionsSnapshot() ?: emptyList()
+        transactionRevisions = ledgerDao?.getAllRevisionsSnapshot() ?: emptyList(),
+        invoices = dao.getAllInvoicesSnapshot(),
+        p2pRequests = dao.getAllP2pRequestsSnapshot()
     )
 
     suspend fun restoreFromBackupSnapshot(snapshot: FinanceBackupSnapshot) = runAtomic {
@@ -839,6 +870,8 @@ class FinanceRepository(
         ledgerDao?.deleteAllSubCategories()
         ledgerDao?.deleteAllOutboxItems()
 
+        dao.deleteAllP2pRequests()
+        dao.deleteAllInvoices()
         dao.deleteAllPendingTransactions()
         dao.deleteAllSavingsGoals()
         dao.deleteAllBudgets()
@@ -860,5 +893,217 @@ class FinanceRepository(
         if (snapshot.journalEntries.isNotEmpty()) ledgerDao?.insertJournalEntries(snapshot.journalEntries)
         if (snapshot.journalLines.isNotEmpty()) ledgerDao?.insertJournalLines(snapshot.journalLines)
         if (snapshot.transactionRevisions.isNotEmpty()) ledgerDao?.insertRevisions(snapshot.transactionRevisions)
+        if (snapshot.invoices.isNotEmpty()) dao.insertInvoices(snapshot.invoices)
+        if (snapshot.p2pRequests.isNotEmpty()) dao.insertP2pRequests(snapshot.p2pRequests)
+    }
+
+    // ---- Persistent Invoices ----
+
+    fun buildInvoiceNumber(transactionId: Long, dateMillis: Long): String {
+        val datePart = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+            .format(java.util.Date(if (dateMillis > 0L) dateMillis else System.currentTimeMillis()))
+        return "INV-$datePart-${String.format(java.util.Locale.US, "%04d", transactionId)}"
+    }
+
+    suspend fun persistInvoiceForTransaction(
+        tx: Transaction,
+        pdfFilePath: String? = null,
+        status: String = "SETTLED"
+    ): InvoiceRecord {
+        val existing = dao.getInvoiceByTransactionId(tx.id)
+        val accountName = dao.getAccountById(tx.accountId)?.name.orEmpty()
+        val toAccountName = tx.toAccountId?.let { dao.getAccountById(it)?.name.orEmpty() }.orEmpty()
+        val categoryName = tx.categoryId?.let { catId ->
+            dao.getAllCategoriesSnapshot().firstOrNull { it.id == catId }?.name.orEmpty()
+        }.orEmpty()
+        val invNum = existing?.invoiceNumber ?: buildInvoiceNumber(tx.id, tx.date)
+        val record = InvoiceRecord(
+            id = existing?.id ?: 0L,
+            invoiceNumber = invNum,
+            transactionId = tx.id,
+            type = tx.type.name,
+            amountPoysha = Money.toPoysha(tx.amount),
+            date = tx.date,
+            categoryName = categoryName,
+            accountName = accountName,
+            toAccountName = toAccountName,
+            note = tx.note,
+            pdfFilePath = pdfFilePath ?: existing?.pdfFilePath,
+            status = status,
+            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        val id = dao.insertInvoice(record)
+        enqueueOutbox("INVOICE", id, "UPSERT", invNum)
+        return record.copy(id = id)
+    }
+
+    // ---- P2P Receive / Request Money (UID or QR) with Balance-Checked Accept ----
+
+    suspend fun createP2pPaymentRequest(
+        requesterUserId: String,
+        requesterName: String,
+        payerUserId: String,
+        amount: Double,
+        note: String = "",
+        requesterAccountId: Long? = null
+    ): P2pPaymentRequest? {
+        val amountPoysha = Money.toPoysha(amount)
+        if (amountPoysha <= 0L) return null
+        val cleanRequester = requesterUserId.trim()
+        if (cleanRequester.isEmpty()) return null
+        val cleanPayer = payerUserId.trim()
+        val requestId = "REQ-${java.util.UUID.randomUUID().toString().take(8).uppercase(java.util.Locale.US)}"
+        val qrPayload = P2pQrHelper.buildPayload(
+            requestId = requestId,
+            requesterUserId = cleanRequester,
+            requesterName = requesterName.ifBlank { cleanRequester },
+            payerUserId = cleanPayer,
+            amountPoysha = amountPoysha,
+            note = note
+        )
+        val request = P2pPaymentRequest(
+            requestId = requestId,
+            requesterUserId = cleanRequester,
+            requesterName = requesterName.ifBlank { cleanRequester },
+            payerUserId = cleanPayer,
+            amountPoysha = amountPoysha,
+            note = note.trim(),
+            qrPayload = qrPayload,
+            status = P2pPaymentRequest.STATUS_PENDING,
+            requesterAccountId = requesterAccountId
+        )
+        return runAtomic {
+            val id = dao.insertP2pRequest(request)
+            enqueueOutbox("P2P_REQUEST", id, "UPSERT", "$requestId $amountPoysha")
+            request.copy(id = id)
+        }
+    }
+
+    suspend fun importOrSaveQrPaymentRequest(rawPayload: String): P2pPaymentRequest? {
+        val parsed = P2pQrHelper.parsePayload(rawPayload) ?: return null
+        val existing = dao.getP2pRequestById(parsed.requestId)
+        if (existing != null) return existing
+        val request = P2pPaymentRequest(
+            requestId = parsed.requestId,
+            requesterUserId = parsed.requesterUserId,
+            requesterName = parsed.requesterName,
+            payerUserId = parsed.payerUserId,
+            amountPoysha = parsed.amountPoysha,
+            note = parsed.note,
+            qrPayload = rawPayload.trim(),
+            status = P2pPaymentRequest.STATUS_PENDING
+        )
+        return runAtomic {
+            val id = dao.insertP2pRequest(request)
+            request.copy(id = id)
+        }
+    }
+
+    suspend fun acceptP2pPaymentRequest(
+        requestId: String,
+        payerAccountId: Long,
+        payerUserId: String,
+        payerName: String,
+        note: String = ""
+    ): TransactionOperationResult = runAtomic {
+        val req = dao.getP2pRequestById(requestId)
+            ?: return@runAtomic TransactionOperationResult.Error("Payment request not found")
+        if (req.status != P2pPaymentRequest.STATUS_PENDING) {
+            return@runAtomic TransactionOperationResult.Error("This request is already ${req.status.lowercase()}")
+        }
+        val payerAccount = dao.getAccountById(payerAccountId)
+            ?: return@runAtomic TransactionOperationResult.Error("Selected wallet not found")
+
+        // Strict balance verification in integer poysha BEFORE moving any money
+        val availablePoysha = calculateAccountBalancePoysha(payerAccountId)
+        if (req.amountPoysha > availablePoysha) {
+            dao.updateP2pRequest(
+                req.copy(
+                    failureReason = "Insufficient balance in ${payerAccount.name}"
+                )
+            )
+            return@runAtomic TransactionOperationResult.InsufficientFunds(
+                accountName = payerAccount.name,
+                availableBalance = Money.fromPoysha(availablePoysha),
+                requestedAmount = Money.fromPoysha(req.amountPoysha)
+            )
+        }
+
+        val amount = Money.fromPoysha(req.amountPoysha)
+        val combinedNote = buildString {
+            append("[P2P ${req.requestId} -> ${req.requesterUserId}]")
+            val memo = note.trim().ifBlank { req.note }
+            if (memo.isNotBlank()) append(" • ").append(memo)
+        }
+        val now = System.currentTimeMillis()
+        val reqWalletId = req.requesterAccountId
+        val canTransferLocally = reqWalletId != null &&
+            reqWalletId != payerAccountId &&
+            dao.getAccountById(reqWalletId) != null
+
+        val settledTx = if (canTransferLocally) {
+            Transaction(
+                type = TransactionType.TRANSFER,
+                amount = amount,
+                accountId = payerAccountId,
+                toAccountId = reqWalletId,
+                date = now,
+                note = combinedNote
+            )
+        } else {
+            Transaction(
+                type = TransactionType.EXPENSE,
+                amount = amount,
+                accountId = payerAccountId,
+                categoryId = null,
+                date = now,
+                note = combinedNote
+            )
+        }
+        val txId = dao.insertTransaction(settledTx)
+        val savedTx = settledTx.copy(id = txId)
+        postJournal(LedgerEngine.draftForTransaction(savedTx))
+        val invoice = persistInvoiceForTransaction(savedTx)
+
+        dao.updateP2pRequest(
+            req.copy(
+                payerUserId = payerUserId.ifBlank { req.payerUserId },
+                payerName = payerName.ifBlank { req.payerName },
+                payerAccountId = payerAccountId,
+                settledTransactionId = txId,
+                invoiceNumber = invoice.invoiceNumber,
+                failureReason = null,
+                status = P2pPaymentRequest.STATUS_ACCEPTED,
+                resolvedAt = now
+            )
+        )
+        enqueueOutbox("TRANSACTION", txId, "UPSERT", "P2P_SETTLE ${req.requestId}")
+        enqueueOutbox("P2P_REQUEST", req.id, "UPSERT", "ACCEPTED ${req.requestId}")
+        TransactionOperationResult.Success(txId)
+    }
+
+    suspend fun declineP2pPaymentRequest(
+        requestId: String,
+        reason: String = "Declined by payer"
+    ): Boolean = runAtomic {
+        val req = dao.getP2pRequestById(requestId) ?: return@runAtomic false
+        if (req.status != P2pPaymentRequest.STATUS_PENDING) return@runAtomic false
+        dao.updateP2pRequest(
+            req.copy(
+                status = P2pPaymentRequest.STATUS_DECLINED,
+                failureReason = reason.trim().ifBlank { "Declined by payer" },
+                resolvedAt = System.currentTimeMillis()
+            )
+        )
+        enqueueOutbox("P2P_REQUEST", req.id, "UPSERT", "DECLINED $requestId")
+        true
+    }
+
+    suspend fun updateInvoicePdfPath(invoiceNumber: String, pdfPath: String) {
+        if (invoiceNumber.isBlank() || pdfPath.isBlank()) return
+        runAtomic {
+            dao.updateInvoicePdfPath(invoiceNumber = invoiceNumber, pdfPath = pdfPath)
+        }
     }
 }

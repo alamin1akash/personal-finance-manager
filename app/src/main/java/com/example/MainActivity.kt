@@ -72,16 +72,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Account
+import com.example.data.model.AccountType
 import com.example.data.model.Loan
 import com.example.data.model.SavingsGoal
 import com.example.data.model.TransactionDetail
 import com.example.data.model.TransactionType
 import com.example.ui.FinanceViewModel
+import com.example.ui.components.WalletCategory
 import com.example.ui.dialogs.AddAccountDialog
 import com.example.ui.dialogs.AddEditTransactionSheet
 import com.example.ui.dialogs.AddLoanDialog
 import com.example.ui.dialogs.AddSavingsGoalDialog
 import com.example.ui.dialogs.LoanPaymentDialog
+import com.example.ui.dialogs.P2pRequestsSheet
 import com.example.ui.dialogs.SetBudgetDialog
 import com.example.ui.dialogs.TransferDialog
 import com.example.ui.dialogs.WalletFlowDirection
@@ -257,12 +260,14 @@ fun MainApp(
     var currentScreen by remember { mutableStateOf(AppScreen.WELCOME) }
     var reportsInitialSubTab by remember { mutableStateOf(0) }
     var familyInitialTab by remember { mutableStateOf(0) }
+    var accountsCategoryFilter by remember { mutableStateOf<WalletCategory?>(null) }
 
     // Dialog state
     var showAddTxType by remember { mutableStateOf<TransactionType?>(null) }
     var transactionToEdit by remember { mutableStateOf<com.example.data.model.Transaction?>(null) }
     var showTransferDialog by remember { mutableStateOf(false) }
     var walletFlowDirection by remember { mutableStateOf<WalletFlowDirection?>(null) }
+    var showP2pRequestsSheet by remember { mutableStateOf(false) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var showAddLoanDialog by remember { mutableStateOf(false) }
     var loanToPay by remember { mutableStateOf<Loan?>(null) }
@@ -339,6 +344,10 @@ fun MainApp(
     val pendingTransactions by viewModel.pendingTransactions.collectAsStateWithLifecycle()
     val allPendingTransactions by viewModel.allPendingTransactions.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
+    val allP2pRequests by viewModel.allP2pRequests.collectAsStateWithLifecycle()
+    val pendingP2pRequestsCount = remember(allP2pRequests) {
+        allP2pRequests.count { it.status == "PENDING" }
+    }
     val authState by familyViewModel.authState.collectAsStateWithLifecycle()
     val adminAuthState by adminViewModel.authState.collectAsStateWithLifecycle()
     val familyGroups by familyViewModel.familyGroups.collectAsStateWithLifecycle()
@@ -652,7 +661,10 @@ fun MainApp(
                 val walletsSelected = currentScreen == AppScreen.ACCOUNTS
                 NavigationBarItem(
                     selected = walletsSelected,
-                    onClick = { currentScreen = AppScreen.ACCOUNTS },
+                    onClick = {
+                        accountsCategoryFilter = null
+                        currentScreen = AppScreen.ACCOUNTS
+                    },
                     icon = {
                         Icon(
                             imageVector = if (walletsSelected) Icons.Default.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet,
@@ -789,7 +801,8 @@ fun MainApp(
                                 language = language,
                                 onExitToWelcome = { currentScreen = AppScreen.WELCOME },
                                 themeManager = themeManager,
-                                brandingManager = brandingManager
+                                brandingManager = brandingManager,
+                                superAdminOwnBalance = totalBalance
                             )
                         } else {
                             LaunchedEffect(Unit) { currentScreen = AppScreen.WELCOME }
@@ -814,7 +827,14 @@ fun MainApp(
                             currentScreen = AppScreen.BUDGETS_AND_REPORTS
                         },
                         onViewAllTransactions = { currentScreen = AppScreen.TRANSACTIONS },
-                        onViewAccounts = { currentScreen = AppScreen.ACCOUNTS },
+                        onViewAccounts = {
+                            accountsCategoryFilter = null
+                            currentScreen = AppScreen.ACCOUNTS
+                        },
+                        onViewAccountsCategory = { category ->
+                            accountsCategoryFilter = category
+                            currentScreen = AppScreen.ACCOUNTS
+                        },
                         onViewLoans = { currentScreen = AppScreen.LOANS },
                         onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
                         onEditTransaction = { transactionToEdit = it.transaction },
@@ -828,7 +848,8 @@ fun MainApp(
                         onOpenFamily = {
                             familyInitialTab = 0
                             currentScreen = AppScreen.FAMILY
-                        }
+                        },
+                        onInvoicePdfSaved = { inv, path -> viewModel.recordInvoicePdfPath(inv, path) }
                     )
 
                     AppScreen.TRANSACTIONS -> TransactionsScreen(
@@ -840,7 +861,8 @@ fun MainApp(
                         onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
                         onEditTransaction = { transactionToEdit = it.transaction },
                         pendingAutoSyncCount = if (canConfigureAutoSync) pendingCount else 0,
-                        onReviewInboxClick = { if (canConfigureAutoSync) showAutoSyncDialog = true }
+                        onReviewInboxClick = { if (canConfigureAutoSync) showAutoSyncDialog = true },
+                        onInvoicePdfSaved = { inv, path -> viewModel.recordInvoicePdfPath(inv, path) }
                     )
 
                     AppScreen.ACCOUNTS -> AccountsScreen(
@@ -853,7 +875,11 @@ fun MainApp(
                         onReceiveClick = { walletFlowDirection = WalletFlowDirection.RECEIVE },
                         onAccountClick = { account -> accountToViewDetails = account },
                         hideBalances = hideBalances,
-                        onToggleHideBalances = { viewModel.toggleHideBalances() }
+                        onToggleHideBalances = { viewModel.toggleHideBalances() },
+                        selectedCategoryFilter = accountsCategoryFilter,
+                        onSelectCategoryFilter = { accountsCategoryFilter = it },
+                        pendingP2pRequestsCount = pendingP2pRequestsCount,
+                        onOpenP2pRequests = { showP2pRequestsSheet = true }
                     )
 
                     AppScreen.LOANS -> LoansScreen(
@@ -961,7 +987,7 @@ fun MainApp(
                                 onAddWalletClick = { showAddAccountDialog = true },
                                 onEditWalletClick = { accountToEdit = it },
                                 onArchiveWallet = { viewModel.archiveAccount(it) },
-                                onRestoreWallet = { viewModel.restoreAccount(it) },
+                                onRestoreWallet = { acc, onResult -> viewModel.restoreAccount(acc, onResult) },
                                 onDeleteWallet = { viewModel.deleteAccount(it) },
                                 countLinkedRecords = { id -> viewModel.countLinkedRecordsForAccount(id) }
                             )
@@ -1143,6 +1169,10 @@ fun MainApp(
                         onResult(res)
                     }
                 )
+            },
+            onOpenQrRequestSheet = {
+                walletFlowDirection = null
+                showP2pRequestsSheet = true
             }
         )
     }
@@ -1170,10 +1200,12 @@ fun MainApp(
         )
     }
 
-    // Add Account Sheet
+    // Add Account Sheet (Single active Cash wallet enforced)
     if (showAddAccountDialog) {
+        val hasActiveCashWallet = accounts.any { !it.isArchived && it.type == AccountType.CASH }
         AddAccountDialog(
             language = language,
+            hasCashAccount = hasActiveCashWallet,
             onDismiss = { showAddAccountDialog = false },
             onSave = { name, nameBn, type, openingBalance, openingBalanceDate, colorHex, iconName, last4, keywords ->
                 viewModel.addAccount(
@@ -1186,8 +1218,9 @@ fun MainApp(
                     iconName = iconName,
                     last4Digits = last4,
                     senderKeywords = keywords
-                )
-                toast?.showSaved(isBn)
+                ) { res ->
+                    if (res.isSuccess) toast?.showSaved(isBn)
+                }
             }
         )
     }
@@ -1303,17 +1336,22 @@ fun MainApp(
         )
     }
 
-    // Edit Wallet Dialog
+    // Edit Wallet Dialog (Single active Cash wallet enforced)
     accountToEdit?.let { account ->
+        val hasOtherActiveCash = accounts.any { !it.isArchived && it.type == AccountType.CASH && it.id != account.id }
         com.example.ui.dialogs.EditAccountDialog(
             account = account,
             language = language,
+            hasCashAccount = hasOtherActiveCash,
             onDismiss = { accountToEdit = null },
             onSave = { updatedAccount ->
-                viewModel.updateAccount(updatedAccount)
-                accountToEdit = null
-                if (accountToViewDetails?.id == updatedAccount.id) {
-                    accountToViewDetails = updatedAccount
+                viewModel.updateAccount(updatedAccount) { res ->
+                    if (res.isSuccess) {
+                        accountToEdit = null
+                        if (accountToViewDetails?.id == updatedAccount.id) {
+                            accountToViewDetails = updatedAccount
+                        }
+                    }
                 }
             }
         )
@@ -1368,6 +1406,45 @@ fun MainApp(
             }
         )
     }
+    }
+
+    // UID / QR P2P Payment Requests Sheet (generate QR with amount, import, balance-checked accept/decline)
+    if (showP2pRequestsSheet) {
+        P2pRequestsSheet(
+            accounts = accounts,
+            accountBalances = accountBalances,
+            requests = allP2pRequests,
+            myUserId = activeProfile.userId.ifBlank { "USR-LOCAL" },
+            language = language,
+            onDismiss = { showP2pRequestsSheet = false },
+            onCreateRequest = { targetUid, amount, note, accountId, onComplete ->
+                viewModel.createPaymentRequest(
+                    targetUserId = targetUid,
+                    amount = amount,
+                    note = note,
+                    accountId = accountId,
+                    onComplete = onComplete
+                )
+            },
+            onImportQrPayload = { rawQr, onComplete ->
+                viewModel.importP2pQrRequest(rawQr, onComplete)
+            },
+            onAcceptRequest = { requestId, payerAccountId, note, onResult ->
+                viewModel.acceptPaymentRequest(
+                    requestId = requestId,
+                    payerAccountId = payerAccountId,
+                    note = note,
+                    onResult = onResult
+                )
+            },
+            onDeclineRequest = { requestId, reason, onComplete ->
+                viewModel.declinePaymentRequest(
+                    requestId = requestId,
+                    reason = reason,
+                    onComplete = onComplete
+                )
+            }
+        )
     }
 
     // Security & Biometric Settings Dialog

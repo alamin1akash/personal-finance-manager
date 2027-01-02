@@ -17,11 +17,13 @@ import com.example.data.model.CategoryType
 import com.example.data.model.FamilyGroup
 import com.example.data.model.FamilyInvitation
 import com.example.data.model.FamilyMember
+import com.example.data.model.InvoiceRecord
 import com.example.data.model.JournalEntry
 import com.example.data.model.JournalLine
 import com.example.data.model.Loan
 import com.example.data.model.LoanPayment
 import com.example.data.model.MoneyRequest
+import com.example.data.model.P2pPaymentRequest
 import com.example.data.model.PendingTransaction
 import com.example.data.model.PermissionAuditLog
 import com.example.data.model.RecurringBill
@@ -63,9 +65,11 @@ import kotlinx.coroutines.launch
         FamilyInvitation::class,
         SyncCursor::class,
         RegisteredDevice::class,
-        RecurringBill::class
+        RecurringBill::class,
+        InvoiceRecord::class,
+        P2pPaymentRequest::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -499,6 +503,63 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `invoices` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `invoiceNumber` TEXT NOT NULL,
+                        `transactionId` INTEGER,
+                        `userId` TEXT,
+                        `type` TEXT NOT NULL,
+                        `amountPoysha` INTEGER NOT NULL,
+                        `date` INTEGER NOT NULL,
+                        `categoryName` TEXT NOT NULL,
+                        `accountName` TEXT NOT NULL,
+                        `toAccountName` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `pdfFilePath` TEXT,
+                        `status` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_invoices_invoiceNumber` ON `invoices` (`invoiceNumber`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_invoices_transactionId` ON `invoices` (`transactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_invoices_date` ON `invoices` (`date`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `p2p_payment_requests` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `requestId` TEXT NOT NULL,
+                        `requesterUserId` TEXT NOT NULL,
+                        `requesterName` TEXT NOT NULL,
+                        `payerUserId` TEXT NOT NULL,
+                        `payerName` TEXT NOT NULL,
+                        `amountPoysha` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `qrPayload` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `requesterAccountId` INTEGER,
+                        `payerAccountId` INTEGER,
+                        `settledTransactionId` INTEGER,
+                        `invoiceNumber` TEXT,
+                        `failureReason` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `resolvedAt` INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_p2p_payment_requests_requestId` ON `p2p_payment_requests` (`requestId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_p2p_payment_requests_payerUserId` ON `p2p_payment_requests` (`payerUserId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_p2p_payment_requests_requesterUserId` ON `p2p_payment_requests` (`requesterUserId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_p2p_payment_requests_status` ON `p2p_payment_requests` (`status`)")
+            }
+        }
+
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -512,7 +573,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .addCallback(DatabaseCallback(scope))

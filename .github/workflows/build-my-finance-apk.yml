@@ -74,16 +74,23 @@ jobs:
           fi
 
           # Populate .env safely (never hardcode Supabase secrets)
+          sanitize_env_val() {
+            printf "%s" "$1" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+          }
+          CLEAN_URL=$(sanitize_env_val "${SUPABASE_URL:-}")
+          CLEAN_KEY=$(sanitize_env_val "${SUPABASE_ANON_KEY:-}")
+          CLEAN_REPO=$(sanitize_env_val "${GITHUB_RELEASES_REPO:-}")
+
           : > "$APP_DIR/.env"
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
-            printf "SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n" "$SUPABASE_URL" "$SUPABASE_ANON_KEY" >> "$APP_DIR/.env"
+          if [ -n "$CLEAN_URL" ] && [ -n "$CLEAN_KEY" ]; then
+            printf "SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n" "$CLEAN_URL" "$CLEAN_KEY" >> "$APP_DIR/.env"
             echo "Configured Supabase keys from GitHub Secrets."
           else
             echo "Supabase secrets not set; building in offline-safe mode."
           fi
-          if [ -n "$GITHUB_RELEASES_REPO" ]; then
-            printf "GITHUB_RELEASES_REPO=%s\n" "$GITHUB_RELEASES_REPO" >> "$APP_DIR/.env"
-            echo "Configured GITHUB_RELEASES_REPO=$GITHUB_RELEASES_REPO."
+          if [ -n "$CLEAN_REPO" ]; then
+            printf "GITHUB_RELEASES_REPO=%s\n" "$CLEAN_REPO" >> "$APP_DIR/.env"
+            echo "Configured GITHUB_RELEASES_REPO=$CLEAN_REPO."
           fi
 
       - name: Cache Robolectric SDK 36 Artifact
@@ -166,9 +173,9 @@ jobs:
           fi
           ROBO_FLAGS="-Drobolectric.offline=true -Drobolectric.dependency.dir=$ROBO_DIR"
           if [ -f "$APP_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
-            (cd "$APP_DIR" && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
+            (cd "$APP_DIR" && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon --console=plain -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
           else
-            (cd "$APP_DIR" && gradle :app:testDebugUnitTest assembleDebug --no-daemon -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
+            (cd "$APP_DIR" && gradle :app:testDebugUnitTest assembleDebug --no-daemon --console=plain -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
           fi
           mkdir -p apk_out
           find "$APP_DIR" -path "*/outputs/apk/debug/*.apk" -exec cp {} apk_out/ \;

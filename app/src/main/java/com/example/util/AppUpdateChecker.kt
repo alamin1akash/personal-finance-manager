@@ -146,9 +146,9 @@ object AppUpdateChecker {
 
     fun getConfiguredRepo(context: Context, buildConfigRepo: String = ""): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_GITHUB_REPO, "")?.trim().orEmpty()
+        val saved = normalizeRepoSlug(prefs.getString(KEY_GITHUB_REPO, "").orEmpty())
         if (saved.isNotBlank() && isValidRepoSlug(saved)) return saved
-        val built = buildConfigRepo.trim()
+        val built = normalizeRepoSlug(buildConfigRepo)
         if (built.isNotBlank() && isValidRepoSlug(built)) return built
         return DEFAULT_GITHUB_REPO
     }

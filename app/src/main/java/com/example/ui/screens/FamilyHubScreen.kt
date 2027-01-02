@@ -310,6 +310,41 @@ fun FamilyHubScreen(
             }
         }
 
+        // Read-Only Admin Banner (FAMILY_OWNER can view own balance & family details, but cannot edit system/admin controls)
+        if (com.example.util.RoleAccessPolicy.isAdminReadOnly(verifiedRole)) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("family_admin_readonly_banner"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isBn) {
+                                "অ্যাডমিন (Read-Only): আপনি নিজের ব্যালেন্স, অধীনস্থ পরিবারের তথ্য, অ্যাক্টিভিটি ও সেটিংস দেখতে পারবেন। সব পরিবর্তন শুধুমাত্র SUPER_ADMIN করতে পারবেন।"
+                            } else {
+                                "Admin (Read-Only): View your separate balance, family details under you, activity & settings. All editing controls belong exclusively to SUPER_ADMIN."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
         // Scrollable Section Tabs
         item {
             Row(
@@ -728,7 +763,7 @@ fun FamilyHubScreen(
                                 }
                             } else {
                                 Text(
-                                    text = if (isBn) "শুধুমাত্র ফ্যামিলি ওনার বা অ্যাডমিন অনুমতি পরিবর্তন করতে পারবেন।" else "Read-only: only Family Owner or Super Admin can modify sharing permissions.",
+                                    text = if (isBn) "শুধুমাত্র সুপার অ্যাডমিন অনুমতি পরিবর্তন করতে পারবেন।" else "Read-only: only Super Admin can modify sharing permissions.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -872,8 +907,10 @@ fun FamilyHubScreen(
                                     Text("${item.entityType} #${item.entityId}", fontWeight = FontWeight.Bold)
                                     Text(item.lastError ?: "Version conflict", style = MaterialTheme.typography.bodySmall)
                                 }
-                                Button(onClick = { conflictToReview = item }) {
-                                    Text(if (isBn) "সমাধান" else "Review")
+                                if (canManageFamily) {
+                                    Button(onClick = { conflictToReview = item }) {
+                                        Text(if (isBn) "সমাধান" else "Review")
+                                    }
                                 }
                             }
                         }
@@ -943,7 +980,7 @@ fun FamilyHubScreen(
             invitation = inv,
             language = language,
             onDismiss = { inviteToDisplay = null },
-            onRevoke = { familyViewModel.revokeInvitation(inv.id) }
+            onRevoke = if (canManageFamily) { { familyViewModel.revokeInvitation(inv.id) } } else null
         )
     }
     permEditorTarget?.let { (acc, member) ->

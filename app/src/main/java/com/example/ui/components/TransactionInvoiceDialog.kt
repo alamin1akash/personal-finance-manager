@@ -94,6 +94,7 @@ fun TransactionInvoiceDialog(
     language: AppLanguage,
     onDismiss: () -> Unit,
     onEdit: (() -> Unit)? = null,
+    onInvoicePdfSaved: ((invoiceNumber: String, pdfPath: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -185,7 +186,7 @@ fun TransactionInvoiceDialog(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = if (isBn) "মাই ফাইন্যান্স" else "MY FINANCE",
+                                        text = if (isBn) "ফাইন্যান্স ম্যানেজার" else "FINANCE MANAGER",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White,
@@ -200,15 +201,17 @@ fun TransactionInvoiceDialog(
                                 }
                             }
 
-                            // Close Button
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.2f),
-                                modifier = Modifier.size(32.dp)
+                            // Close Button (48.dp minimum touch target)
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("close_invoice_button")
                             ) {
-                                IconButton(
-                                    onClick = onDismiss,
-                                    modifier = Modifier.testTag("close_invoice_button")
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -571,15 +574,18 @@ fun TransactionInvoiceDialog(
                             )
                         }
 
-                        // Simulated QR Code Graphic Box
+                        // Real Scannable ZXing QR Code Box
                         Surface(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(8.dp)),
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)),
                             color = Color.White,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray)
                         ) {
-                            SimulatedQrCode(modifier = Modifier.padding(4.dp))
+                            QrCodeView(
+                                content = "INV:$invNumber|TXN:${tx.id}|AMT:${tx.amount}|TYPE:${tx.type.name}",
+                                contentDescription = "Invoice QR code for $invNumber",
+                                size = 76.dp,
+                                modifier = Modifier.testTag("invoice_qr_code")
+                            )
                         }
                     }
 
@@ -640,6 +646,10 @@ fun TransactionInvoiceDialog(
                                 if (result.success) {
                                     isDownloaded = true
                                     downloadMessage = result.message
+                                    val savedPath = result.uri?.toString() ?: result.file?.absolutePath.orEmpty()
+                                    if (savedPath.isNotBlank()) {
+                                        onInvoicePdfSaved?.invoke(invNumber, savedPath)
+                                    }
                                     Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
                                 } else {
                                     Toast.makeText(
@@ -860,35 +870,5 @@ private fun ReceiptBarcodePattern(modifier: Modifier = Modifier) {
                 strokeWidth = width
             )
         }
-    }
-}
-
-@Composable
-private fun SimulatedQrCode(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val cellSize = size.width / 7f
-        val dark = Color(0xFF1E293B)
-
-        // Top-left finder pattern
-        drawRect(dark, Offset(0f, 0f), Size(cellSize * 3, cellSize * 3))
-        drawRect(Color.White, Offset(cellSize, cellSize), Size(cellSize, cellSize))
-
-        // Top-right finder pattern
-        drawRect(dark, Offset(cellSize * 4, 0f), Size(cellSize * 3, cellSize * 3))
-        drawRect(Color.White, Offset(cellSize * 5, cellSize), Size(cellSize, cellSize))
-
-        // Bottom-left finder pattern
-        drawRect(dark, Offset(0f, cellSize * 4), Size(cellSize * 3, cellSize * 3))
-        drawRect(Color.White, Offset(cellSize, cellSize * 5), Size(cellSize, cellSize))
-
-        // Simulated data modules
-        drawRect(dark, Offset(cellSize * 3, cellSize * 1), Size(cellSize, cellSize))
-        drawRect(dark, Offset(cellSize * 1, cellSize * 3), Size(cellSize, cellSize))
-        drawRect(dark, Offset(cellSize * 3, cellSize * 3), Size(cellSize, cellSize))
-        drawRect(dark, Offset(cellSize * 5, cellSize * 3), Size(cellSize, cellSize))
-        drawRect(dark, Offset(cellSize * 4, cellSize * 4), Size(cellSize, cellSize))
-        drawRect(dark, Offset(cellSize * 6, cellSize * 5), Size(cellSize, cellSize))
-        drawRect(dark, Offset(cellSize * 3, cellSize * 5), Size(cellSize, cellSize))
-        drawRect(dark, Offset(cellSize * 4, cellSize * 6), Size(cellSize, cellSize))
     }
 }

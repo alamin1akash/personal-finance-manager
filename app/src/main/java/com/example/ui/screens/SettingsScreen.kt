@@ -152,7 +152,37 @@ fun SettingsScreen(
             }
         }
 
-        if (isMemberRestricted) {
+        if (com.example.util.RoleAccessPolicy.isAdminReadOnly(verifiedRole)) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().testTag("settings_admin_readonly_banner"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (isBn) {
+                                "অ্যাডমিন রোল (Read-Only): আপনি নিজের ব্যালেন্স, পরিবারের তথ্য, অ্যাক্টিভিটি ও ব্যক্তিগত সেটিংস দেখতে পারবেন। সিস্টেম, ওয়ালেট ও রোল পরিবর্তন শুধুমাত্র SUPER_ADMIN করতে পারবেন।"
+                            } else {
+                                "Admin Role (Read-Only): You can view your separate balance, family details, activity & personal settings. Editing controls are reserved exclusively for SUPER_ADMIN."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        } else if (isMemberRestricted) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth().testTag("settings_member_role_banner"),
@@ -172,9 +202,9 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = if (isBn) {
-                                "সদস্য রোল (Member): আপনি অনুমোদিত ড্যাশবোর্ড, লেনদেন ও ফ্যামিলি হাব ব্যবহার করতে পারবেন। ওয়ালেট ব্যবস্থাপনা, থিম স্টুডিও, অটো-সিঙ্ক ও ব্যাকআপ শুধুমাত্র ওনার/অ্যাডমিনের জন্য সীমাবদ্ধ।"
+                                "সদস্য রোল (Member): আপনি অনুমোদিত ড্যাশবোর্ড, লেনদেন ও ফ্যামিলি হাব ব্যবহার করতে পারবেন। ওয়ালেট ব্যবস্থাপনা, থিম স্টুডিও, অটো-সিঙ্ক ও ব্যাকআপ শুধুমাত্র SUPER_ADMIN-এর জন্য সীমাবদ্ধ।"
                             } else {
-                                "Member Role: Scoped to personal dashboard, transactions & Family Hub. Wallet admin, Theme Studio, Auto-Sync & Backup export are restricted to Owner/Admin."
+                                "Member Role: Scoped to personal dashboard, transactions & Family Hub. Wallet admin, Theme Studio, Auto-Sync & Backup export are restricted to SUPER_ADMIN."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer

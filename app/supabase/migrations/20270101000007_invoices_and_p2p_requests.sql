@@ -28,20 +28,30 @@ CREATE INDEX IF NOT EXISTS idx_invoices_date ON public.invoices(date DESC);
 
 ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can read own invoices" ON public.invoices;
 CREATE POLICY "Users can read own invoices"
     ON public.invoices FOR SELECT
     TO authenticated
-    USING (user_id = auth.uid() OR auth.uid() IS NULL);
+    USING (
+        user_id = auth.uid() OR
+        EXISTS (
+            SELECT 1 FROM public.app_roles r
+            WHERE r.user_id = auth.uid() AND r.role = 'SUPER_ADMIN' AND r.is_restricted = FALSE
+        )
+    );
 
+DROP POLICY IF EXISTS "Users can insert own invoices" ON public.invoices;
 CREATE POLICY "Users can insert own invoices"
     ON public.invoices FOR INSERT
     TO authenticated
-    WITH CHECK (user_id = auth.uid() OR user_id IS NULL);
+    WITH CHECK (user_id = auth.uid());
 
+DROP POLICY IF EXISTS "Users can update own invoices" ON public.invoices;
 CREATE POLICY "Users can update own invoices"
     ON public.invoices FOR UPDATE
     TO authenticated
-    USING (user_id = auth.uid() OR user_id IS NULL);
+    USING (user_id = auth.uid())
+    WITH CHECK (user_id = auth.uid());
 
 -- ------------------------------------------------------------------------------
 -- P2P Payment Requests
@@ -72,6 +82,7 @@ CREATE INDEX IF NOT EXISTS idx_p2p_requests_status ON public.p2p_payment_request
 
 ALTER TABLE public.p2p_payment_requests ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view p2p requests involving them" ON public.p2p_payment_requests;
 CREATE POLICY "Users can view p2p requests involving them"
     ON public.p2p_payment_requests FOR SELECT
     TO authenticated
@@ -80,22 +91,24 @@ CREATE POLICY "Users can view p2p requests involving them"
         requester_user_id = auth.uid()::text OR 
         payer_user_id = '' OR
         EXISTS (
-            SELECT 1 FROM public.app_user_roles r 
-            WHERE r.user_id = auth.uid() AND r.role = 'SUPER_ADMIN'
+            SELECT 1 FROM public.app_roles r 
+            WHERE r.user_id = auth.uid() AND r.role = 'SUPER_ADMIN' AND r.is_restricted = FALSE
         )
     );
 
+DROP POLICY IF EXISTS "Users can create p2p requests" ON public.p2p_payment_requests;
 CREATE POLICY "Users can create p2p requests"
     ON public.p2p_payment_requests FOR INSERT
     TO authenticated
     WITH CHECK (
         requester_user_id = auth.uid()::text OR
         EXISTS (
-            SELECT 1 FROM public.app_user_roles r 
-            WHERE r.user_id = auth.uid() AND r.role = 'SUPER_ADMIN'
+            SELECT 1 FROM public.app_roles r 
+            WHERE r.user_id = auth.uid() AND r.role = 'SUPER_ADMIN' AND r.is_restricted = FALSE
         )
     );
 
+DROP POLICY IF EXISTS "Involved users can update p2p requests" ON public.p2p_payment_requests;
 CREATE POLICY "Involved users can update p2p requests"
     ON public.p2p_payment_requests FOR UPDATE
     TO authenticated
@@ -104,7 +117,7 @@ CREATE POLICY "Involved users can update p2p requests"
         requester_user_id = auth.uid()::text OR 
         payer_user_id = '' OR
         EXISTS (
-            SELECT 1 FROM public.app_user_roles r 
-            WHERE r.user_id = auth.uid() AND r.role = 'SUPER_ADMIN'
+            SELECT 1 FROM public.app_roles r 
+            WHERE r.user_id = auth.uid() AND r.role = 'SUPER_ADMIN' AND r.is_restricted = FALSE
         )
     );

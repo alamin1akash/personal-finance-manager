@@ -101,6 +101,7 @@ fun TransactionsScreen(
     onEditTransaction: ((TransactionDetail) -> Unit)? = null,
     pendingAutoSyncCount: Int = 0,
     onReviewInboxClick: (() -> Unit)? = null,
+    onInvoicePdfSaved: ((invoiceNumber: String, pdfPath: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -1016,7 +1017,8 @@ fun TransactionsScreen(
             onDismiss = { selectedTransactionForInvoice = null },
             onEdit = onEditTransaction?.let { editCallback ->
                 { editCallback(detail) }
-            }
+            },
+            onInvoicePdfSaved = onInvoicePdfSaved
         )
     }
 }

@@ -33,14 +33,23 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -81,11 +90,19 @@ fun AccountsScreen(
     onAccountClick: (Account) -> Unit,
     hideBalances: Boolean = false,
     onToggleHideBalances: (() -> Unit)? = null,
+    selectedCategoryFilter: WalletCategory? = null,
+    onSelectCategoryFilter: (WalletCategory?) -> Unit = {},
+    pendingP2pRequestsCount: Int = 0,
+    onOpenP2pRequests: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
     val overview = remember(accounts, accountBalances, allTransactions) {
         WalletHierarchyHelper.buildOverview(accounts, accountBalances, allTransactions)
+    }
+    val visibleCategories = remember(overview, selectedCategoryFilter) {
+        if (selectedCategoryFilter == null) overview.categories
+        else overview.categories.filter { it.category == selectedCategoryFilter }
     }
 
     // Track expanded/collapsed category sections (default all expanded)
@@ -96,6 +113,11 @@ fun AccountsScreen(
             WalletCategory.MFS to true,
             WalletCategory.CRYPTO to true
         )
+    }
+    LaunchedEffect(selectedCategoryFilter) {
+        if (selectedCategoryFilter != null) {
+            expandedState[selectedCategoryFilter] = true
+        }
     }
 
     LazyColumn(
@@ -169,7 +191,39 @@ fun AccountsScreen(
             }
         }
 
-        // 3. Compact 2x2 Combined Balance Overview (tap any tile to toggle its section)
+        if (onOpenP2pRequests != null) {
+            item {
+                OutlinedButton(
+                    onClick = onOpenP2pRequests,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("accounts_p2p_requests_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCode2,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isBn) "UID / QR পেমেন্ট রিকোয়েস্ট" else "UID / QR Payment Requests",
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (pendingP2pRequestsCount > 0) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Badge {
+                            Text(pendingP2pRequestsCount.toString())
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Compact 2x2 Combined Balance Overview (tap any tile to filter strictly to that category)
         item {
             Card(
                 modifier = Modifier
@@ -184,11 +238,27 @@ fun AccountsScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = if (isBn) "ক্যাটাগরি সারসংক্ষেপ" else "Quick Overview",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isBn) "ক্যাটাগরি সারসংক্ষেপ" else "Quick Overview",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (selectedCategoryFilter != null) {
+                            TextButton(
+                                onClick = { onSelectCategoryFilter(null) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("accounts_clear_category_filter")
+                            ) {
+                                Text(if (isBn) "সব দেখুন" else "Show All")
+                            }
+                        }
+                    }
                     overview.categories.chunked(2).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -196,16 +266,20 @@ fun AccountsScreen(
                         ) {
                             rowItems.forEach { summary ->
                                 val (accent, icon) = categoryStyle(summary.category)
-                                val currentlyExpanded = expandedState[summary.category] ?: true
+                                val isSelected = selectedCategoryFilter == summary.category
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(accent.copy(alpha = 0.08f))
+                                        .background(accent.copy(alpha = if (isSelected) 0.18f else 0.08f))
                                         .clickable {
-                                            expandedState[summary.category] = !currentlyExpanded
+                                            val next = if (isSelected) null else summary.category
+                                            onSelectCategoryFilter(next)
+                                            expandedState[summary.category] = true
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                        .testTag("accounts_overview_${summary.category.name.lowercase()}"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -227,7 +301,8 @@ fun AccountsScreen(
                                         Text(
                                             text = "${WalletHierarchyHelper.categoryLabel(summary.category, isBn)} (${summary.accounts.size})",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -251,10 +326,56 @@ fun AccountsScreen(
             }
         }
 
+        // Category Filter Chips (All / Cash / Bank / MFS / Crypto)
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedCategoryFilter == null,
+                    onClick = { onSelectCategoryFilter(null) },
+                    label = { Text(if (isBn) "সব" else "All") },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("accounts_filter_all")
+                )
+                WalletCategory.entries.forEach { cat ->
+                    FilterChip(
+                        selected = selectedCategoryFilter == cat,
+                        onClick = {
+                            onSelectCategoryFilter(if (selectedCategoryFilter == cat) null else cat)
+                            expandedState[cat] = true
+                        },
+                        label = {
+                            Text(
+                                text = when (cat) {
+                                    WalletCategory.CASH -> if (isBn) "ক্যাশ" else "Cash"
+                                    WalletCategory.BANK -> if (isBn) "ব্যাংক" else "Bank"
+                                    WalletCategory.MFS -> "MFS"
+                                    WalletCategory.CRYPTO -> if (isBn) "ক্রিপ্টো" else "Crypto"
+                                },
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("accounts_filter_${cat.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
         // Section Label above accordion list
         item {
             Text(
-                text = if (isBn) "ক্যাটাগরি অনুযায়ী ওয়ালেট" else "Wallets by Category",
+                text = if (selectedCategoryFilter == null) {
+                    if (isBn) "ক্যাটাগরি অনুযায়ী ওয়ালেট" else "Wallets by Category"
+                } else {
+                    WalletHierarchyHelper.categoryLabel(selectedCategoryFilter, isBn)
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -262,9 +383,9 @@ fun AccountsScreen(
             )
         }
 
-        // 4. Hierarchical Expandable Wallet Categories
-        items(overview.categories, key = { it.category.name }) { catSummary ->
-            val isExpanded = expandedState[catSummary.category] ?: true
+        // 4. Hierarchical Expandable Wallet Categories (strictly filtered when a category is selected)
+        items(visibleCategories, key = { it.category.name }) { catSummary ->
+            val isExpanded = if (selectedCategoryFilter != null) true else (expandedState[catSummary.category] ?: true)
             WalletCategorySection(
                 summary = catSummary,
                 accountBalances = accountBalances,
@@ -273,7 +394,9 @@ fun AccountsScreen(
                 hideBalances = hideBalances,
                 isExpanded = isExpanded,
                 onToggleExpand = {
-                    expandedState[catSummary.category] = !isExpanded
+                    if (selectedCategoryFilter == null) {
+                        expandedState[catSummary.category] = !isExpanded
+                    }
                 },
                 onAccountClick = onAccountClick
             )

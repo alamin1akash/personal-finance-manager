@@ -91,6 +91,7 @@ fun AdminConsoleScreen(
     onExitToWelcome: () -> Unit,
     themeManager: ThemeStudioManager? = null,
     brandingManager: AppIconBrandingManager? = null,
+    superAdminOwnBalance: Double = 0.0,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -177,22 +178,26 @@ fun AdminConsoleScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                                 }
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isBn) "সুপার অ্যাডমিন কনসোল" else "Super Admin Console",
+                                            text = if (isBn) "সুপার অ্যাডমিন কনসোল" else "Super Admin",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     val emailLabel = (authState as? AdminAuthState.Authorized)?.emailMasked ?: "Verifying..."
                                     Text(
                                         text = "SUPER_ADMIN • $emailLabel",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.85f)
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -352,6 +357,114 @@ fun AdminConsoleScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 AdminKpiCard(Icons.Default.AccountBalanceWallet, LoanOrange, ((s?.pendingAllowances ?: 0L) + (s?.pendingRequests ?: 0L)).toString(), if (isBn) "অপেক্ষমান অনুরোধ" else "Pending Flow", Modifier.weight(1f))
                                 AdminKpiCard(Icons.Default.History, MaterialTheme.colorScheme.primary, (s?.adminAuditCount ?: 0L).toString(), if (isBn) "অডিট রেকর্ড" else "Audit Records", Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    // Strictly separated balances: Super Admin's own balance vs each Admin/Family Owner balance
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_separate_balances_card"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = if (isBn) "আলাদা ব্যালেন্সের হিসাব (সংযুক্ত নয়)" else "Separate Balances (Not Merged)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isBn) {
+                                        "সুপার অ্যাডমিনের নিজস্ব ব্যালেন্স এবং প্রতিটি অ্যাডমিন/পরিবারের ব্যালেন্স সম্পূর্ণ আলাদা রাখা হয়।"
+                                    } else {
+                                        "Super Admin's personal balance and each Admin/Family Owner's balance are kept strictly separate."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Surface(
+                                    color = EmeraldPrimary.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isBn) "সুপার অ্যাডমিনের নিজস্ব ব্যালেন্স" else "Super Admin Own Balance",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = EmeraldPrimary
+                                            )
+                                            Text(
+                                                text = if (isBn) "অন্য কোনো অ্যাডমিনের ব্যালেন্স যোগ করা হয়নি" else "Isolated from all family/admin balances",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = CurrencyFormatter.format(superAdminOwnBalance, isBn),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = EmeraldPrimary,
+                                            modifier = Modifier.testTag("super_admin_own_balance_value")
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                if (families.isEmpty()) {
+                                    Text(
+                                        text = if (isBn) "কোনো অ্যাডমিন/পরিবার নিবন্ধিত নেই।" else "No separate Admin/Family accounts registered yet.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    families.forEach { fam ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    activeTab = 1
+                                                    adminViewModel.openFamilyOverview(fam.id)
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${fam.ownerName} • ${fam.name}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (isBn) "আলাদা ব্যালেন্স • ${fam.activeMemberCount} সদস্য" else "Separate • ${fam.activeMemberCount} member(s)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = CurrencyFormatter.format(Money.fromPoysha(fam.sharedBalancePoysha), isBn),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TransferBlue
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

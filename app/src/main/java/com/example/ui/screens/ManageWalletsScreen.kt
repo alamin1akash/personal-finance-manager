@@ -84,7 +84,7 @@ fun ManageWalletsScreen(
     onAddWalletClick: () -> Unit,
     onEditWalletClick: (Account) -> Unit,
     onArchiveWallet: (Account) -> Unit,
-    onRestoreWallet: (Account) -> Unit,
+    onRestoreWallet: (Account, (Result<Unit>) -> Unit) -> Unit,
     onDeleteWallet: (Account) -> Unit,
     countLinkedRecords: suspend (Long) -> Int,
     modifier: Modifier = Modifier
@@ -306,10 +306,18 @@ fun ManageWalletsScreen(
                                     }
                                     TextButton(
                                         onClick = {
-                                            onRestoreWallet(archived)
-                                            toast?.show(
-                                                if (isBn) "${archived.nameBn} পুনরুদ্ধার হয়েছে" else "${archived.name} restored"
-                                            )
+                                            onRestoreWallet(archived) { res ->
+                                                if (res.isSuccess) {
+                                                    toast?.show(
+                                                        if (isBn) "${archived.nameBn} পুনরুদ্ধার হয়েছে" else "${archived.name} restored"
+                                                    )
+                                                } else {
+                                                    toast?.show(
+                                                        res.exceptionOrNull()?.message
+                                                            ?: if (isBn) "আরেকটি সক্রিয় ক্যাশ ওয়ালেট ইতিমধ্যেই আছে।" else "Another active Cash wallet already exists."
+                                                    )
+                                                }
+                                            }
                                         },
                                         modifier = Modifier.testTag("restore_wallet_${archived.id}")
                                     ) {

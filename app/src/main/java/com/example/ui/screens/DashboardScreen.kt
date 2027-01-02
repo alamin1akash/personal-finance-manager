@@ -91,6 +91,7 @@ import com.example.ui.components.MonthlyIncomeExpenseRow
 import com.example.ui.components.NetBalanceHeroCard
 import com.example.ui.components.TransactionInvoiceDialog
 import com.example.ui.components.TransactionRowItem
+import com.example.ui.components.WalletCategory
 import com.example.ui.components.WalletHierarchyHelper
 import com.example.ui.components.smartBounceClick
 import com.example.ui.theme.BankBlue
@@ -128,6 +129,7 @@ fun DashboardScreen(
     onViewReportsClick: () -> Unit = {},
     onViewAllTransactions: () -> Unit,
     onViewAccounts: () -> Unit,
+    onViewAccountsCategory: ((WalletCategory) -> Unit)? = null,
     onViewLoans: () -> Unit,
     onDeleteTransaction: (TransactionDetail) -> Unit,
     onEditTransaction: ((TransactionDetail) -> Unit)? = null,
@@ -139,6 +141,7 @@ fun DashboardScreen(
     hideBalances: Boolean = false,
     onToggleHideBalances: (() -> Unit)? = null,
     onOpenFamily: (() -> Unit)? = null,
+    onInvoicePdfSaved: ((invoiceNumber: String, pdfPath: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
@@ -587,7 +590,7 @@ fun DashboardScreen(
                         accent = CashGreen,
                         isBn = isBn,
                         hideValue = hideBalances,
-                        onClick = onViewAccounts,
+                        onClick = { onViewAccountsCategory?.invoke(WalletCategory.CASH) ?: onViewAccounts() },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_cash_balance")
@@ -599,7 +602,7 @@ fun DashboardScreen(
                         accent = BankBlue,
                         isBn = isBn,
                         hideValue = hideBalances,
-                        onClick = onViewAccounts,
+                        onClick = { onViewAccountsCategory?.invoke(WalletCategory.BANK) ?: onViewAccounts() },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_bank_balance")
@@ -616,7 +619,7 @@ fun DashboardScreen(
                         accent = BKashPink,
                         isBn = isBn,
                         hideValue = hideBalances,
-                        onClick = onViewAccounts,
+                        onClick = { onViewAccountsCategory?.invoke(WalletCategory.MFS) ?: onViewAccounts() },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_mfs_balance")
@@ -633,7 +636,7 @@ fun DashboardScreen(
                         isBn = isBn,
                         hideValue = hideBalances,
                         subtitle = cryptoSubtitle,
-                        onClick = onViewAccounts,
+                        onClick = { onViewAccountsCategory?.invoke(WalletCategory.CRYPTO) ?: onViewAccounts() },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_crypto_balance")
@@ -886,7 +889,8 @@ fun DashboardScreen(
             onDismiss = { selectedTransactionForInvoice = null },
             onEdit = onEditTransaction?.let { editCallback ->
                 { editCallback(detail) }
-            }
+            },
+            onInvoicePdfSaved = onInvoicePdfSaved
         )
     }
 }

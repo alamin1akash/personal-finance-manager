@@ -38,8 +38,13 @@ object SupabaseConfig {
         get() = current.isConfigured
 
     fun validate(rawUrl: String, rawAnonKey: String): ConfigValidation {
-        val url = rawUrl.trim().trimEnd('/')
-        val key = rawAnonKey.trim()
+        val url = rawUrl
+            .trim()
+            .trim('"', '\'')
+            .trimEnd('/')
+            .replace(Regex("/(rest|auth|realtime)/v1$", RegexOption.IGNORE_CASE), "")
+            .trimEnd('/')
+        val key = rawAnonKey.trim().trim('"', '\'')
 
         if (url.isBlank() || key.isBlank()) {
             return ConfigValidation(

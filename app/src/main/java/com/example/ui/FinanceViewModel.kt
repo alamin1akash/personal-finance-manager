@@ -191,16 +191,26 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         onComplete: (P2pPaymentRequest?) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val profile = com.example.util.UserProfileStore.getUserProfile(getApplication())
-            val myUid = profile.uid.ifBlank { "USR-" + Math.abs(profile.name.hashCode()).toString().takeLast(6) }
+            val profile = com.example.util.UserProfileStore(getApplication()).loadProfile(activeUserId)
+            val myUid = profile.userId.ifBlank { "USR-" + Math.abs(profile.fullName.hashCode()).toString().takeLast(6) }
             val req = repository.createP2pPaymentRequest(
                 requesterUserId = myUid,
-                requesterName = profile.name.ifBlank { "Requester" },
+                requesterName = profile.fullName.ifBlank { "Requester" },
                 payerUserId = targetUserId,
                 amount = amount,
                 note = note,
                 requesterAccountId = accountId
             )
+            onComplete(req)
+        }
+    }
+
+    fun importP2pQrRequest(
+        rawQrPayload: String,
+        onComplete: (P2pPaymentRequest?) -> Unit
+    ) {
+        viewModelScope.launch {
+            val req = repository.importOrSaveQrPaymentRequest(rawQrPayload)
             onComplete(req)
         }
     }
@@ -212,13 +222,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         onResult: (TransactionOperationResult) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val profile = com.example.util.UserProfileStore.getUserProfile(getApplication())
-            val myUid = profile.uid.ifBlank { "USR-" + Math.abs(profile.name.hashCode()).toString().takeLast(6) }
+            val profile = com.example.util.UserProfileStore(getApplication()).loadProfile(activeUserId)
+            val myUid = profile.userId.ifBlank { "USR-" + Math.abs(profile.fullName.hashCode()).toString().takeLast(6) }
             val result = repository.acceptP2pPaymentRequest(
                 requestId = requestId,
                 payerAccountId = payerAccountId,
                 payerUserId = myUid,
-                payerName = profile.name.ifBlank { "Payer" },
+                payerName = profile.fullName.ifBlank { "Payer" },
                 note = note
             )
             onResult(result)
@@ -554,7 +564,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         colorHex: String,
         iconName: String,
         last4Digits: String = "",
-        senderKeywords: String = ""
+        senderKeywords: String = "",
+        onResult: (Result<Long>) -> Unit = {}
     ) {
         viewModelScope.launch {
             val account = Account(
@@ -568,7 +579,14 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 last4Digits = last4Digits.trim(),
                 senderKeywords = senderKeywords.trim()
             )
-            repository.insertAccount(account)
+            try {
+                val id = repository.insertAccount(account)
+                onResult(Result.success(id))
+            } catch (e: IllegalStateException) {
+                val msg = e.message ?: "Only one Cash wallet is allowed."
+                _budgetAlertEvent.value = msg to true
+                onResult(Result.failure(e))
+            }
         }
     }
 
@@ -582,13 +600,27 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 initialBalance = newInitialBalance,
                 openingBalanceDate = newOpeningBalanceDate
             )
-            repository.updateAccount(updated)
+            try {
+                repository.updateAccount(updated)
+            } catch (e: IllegalStateException) {
+                _budgetAlertEvent.value = (e.message ?: "Only one Cash wallet is allowed.") to true
+            }
         }
     }
 
-    fun updateAccount(account: Account) {
+    fun updateAccount(
+        account: Account,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repository.updateAccount(account)
+            try {
+                repository.updateAccount(account)
+                onResult(Result.success(Unit))
+            } catch (e: IllegalStateException) {
+                val msg = e.message ?: "Only one Cash wallet is allowed."
+                _budgetAlertEvent.value = msg to true
+                onResult(Result.failure(e))
+            }
         }
     }
 
@@ -598,9 +630,19 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun restoreAccount(account: Account) {
+    fun restoreAccount(
+        account: Account,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repository.restoreAccount(account)
+            try {
+                repository.restoreAccount(account)
+                onResult(Result.success(Unit))
+            } catch (e: IllegalStateException) {
+                val msg = e.message ?: "Only one Cash wallet is allowed."
+                _budgetAlertEvent.value = msg to true
+                onResult(Result.failure(e))
+            }
         }
     }
 
@@ -931,6 +973,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             }
 
             onResult(MessageIngestResult.Added(savedPending, matchedAcc?.name))
+        }
+    }
+
+    fun recordInvoicePdfPath(invoiceNumber: String, pdfPath: String) {
+        if (invoiceNumber.isBlank() || pdfPath.isBlank()) return
+        viewModelScope.launch {
+            repository.updateInvoicePdfPath(invoiceNumber, pdfPath)
         }
     }
 }
