@@ -50,11 +50,7 @@ object ThemePreferenceManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString("${KEY_LANGUAGE}_$userId", null)
             ?: prefs.getString(KEY_LANGUAGE, AppLanguage.EN.name)
-        return try {
-            AppLanguage.valueOf(raw ?: AppLanguage.EN.name)
-        } catch (_: Exception) {
-            AppLanguage.EN
-        }
+        return AppLanguage.fromCodeOrName(raw)
     }
 
     fun setLanguage(context: Context, language: AppLanguage, userId: String = "local_default") {

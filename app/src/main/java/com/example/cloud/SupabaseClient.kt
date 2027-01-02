@@ -88,6 +88,20 @@ class SupabaseClient(
             }
         }
 
+    suspend fun saveMyCredentialSecurity(
+        accessToken: String,
+        sshPublicKey: String,
+        sshFingerprintSha256: String,
+        passphraseVerifier: String
+    ): Result<JSONObject> = callRpcJson(
+        "save_my_credential_security",
+        accessToken,
+        JSONObject()
+            .put("p_ssh_public_key", sshPublicKey.trim())
+            .put("p_ssh_fingerprint_sha256", sshFingerprintSha256.trim())
+            .put("p_passphrase_verifier", passphraseVerifier)
+    ).mapCatching { JSONObject(it) }
+
     suspend fun signUpWithEmail(email: String, password: String): Result<EmailSignUpResult> =
         withContext(Dispatchers.IO) {
             runCatching {

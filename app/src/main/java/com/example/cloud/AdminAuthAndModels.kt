@@ -100,6 +100,19 @@ data class AdminAuditRecord(
     val createdAt: String
 )
 
+data class AdminUserRecord(
+    val userId: String,
+    val email: String,
+    val displayName: String,
+    val role: String,
+    val isRestricted: Boolean,
+    val hasPasswordHash: Boolean,
+    val passwordAlgo: String,
+    val sshFingerprintSha256: String,
+    val createdAt: String,
+    val lastSignInAt: String
+)
+
 sealed interface AdminAuthState {
     data class NotConfigured(val reason: String) : AdminAuthState
     data object SignedOut : AdminAuthState
@@ -197,6 +210,9 @@ interface AdminGateway {
         role: String = "OWNER",
         expiresInHours: Int = 48
     ): Result<String> = Result.failure(UnsupportedOperationException("Invitations not implemented for this gateway."))
+    suspend fun listUsers(accessToken: String): Result<List<AdminUserRecord>> = Result.success(emptyList())
+    suspend fun setAppRole(accessToken: String, targetUserId: String, newRole: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Role updates not implemented for this gateway."))
 }
 
 class SupabaseAdminGateway(
@@ -425,6 +441,42 @@ class SupabaseAdminGateway(
         val obj = JSONObject(raw)
         obj.optString("code").ifBlank { throw IllegalStateException("Server did not return an invite code.") }
     }
+
+    override suspend fun listUsers(accessToken: String): Result<List<AdminUserRecord>> =
+        client.callRpcJson("admin_list_users", accessToken, JSONObject()).mapCatching { raw ->
+            val arr = JSONObject(raw).optJSONArray("users") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        AdminUserRecord(
+                            userId = o.optString("userId"),
+                            email = o.optString("email"),
+                            displayName = o.optString("displayName").ifBlank { "User" },
+                            role = o.optString("role", "FAMILY_MEMBER"),
+                            isRestricted = o.optBoolean("isRestricted", false),
+                            hasPasswordHash = o.optBoolean("hasPasswordHash", false),
+                            passwordAlgo = o.optString("passwordAlgo", "bcrypt"),
+                            sshFingerprintSha256 = o.optString("sshFingerprintSha256"),
+                            createdAt = o.optString("createdAt"),
+                            lastSignInAt = o.optString("lastSignInAt")
+                        )
+                    )
+                }
+            }
+        }
+
+    override suspend fun setAppRole(
+        accessToken: String,
+        targetUserId: String,
+        newRole: String
+    ): Result<Unit> = client.callRpcJson(
+        "admin_set_app_role",
+        accessToken,
+        JSONObject()
+            .put("p_target_user_id", targetUserId)
+            .put("p_new_role", newRole.trim().uppercase())
+    ).map { Unit }
 }
 
 /**

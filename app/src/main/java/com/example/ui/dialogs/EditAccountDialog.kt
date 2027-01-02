@@ -74,6 +74,7 @@ private val ACCOUNT_ICONS = listOf(
 fun EditAccountDialog(
     account: Account,
     language: AppLanguage,
+    hasCashAccount: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (Account) -> Unit
 ) {
@@ -163,13 +164,20 @@ fun EditAccountDialog(
                     fontWeight = FontWeight.SemiBold
                 )
 
+                val editableTypes = remember(account.type, hasCashAccount) {
+                    if (account.type == AccountType.CASH) {
+                        listOf(AccountType.CASH)
+                    } else {
+                        AccountType.values().filter { !hasCashAccount || it != AccountType.CASH }
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AccountType.values().forEach { type ->
+                    editableTypes.forEach { type ->
                         val isSelected = selectedType == type
                         FilterChip(
                             selected = isSelected,

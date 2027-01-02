@@ -11,6 +11,7 @@ import com.example.cloud.AdminFamilySummary
 import com.example.cloud.AdminGateway
 import com.example.cloud.AdminSessionStore
 import com.example.cloud.AdminSystemStatus
+import com.example.cloud.AdminUserRecord
 import com.example.cloud.SupabaseAdminGateway
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +55,9 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _auditLogs = MutableStateFlow<List<AdminAuditRecord>>(emptyList())
     val auditLogs: StateFlow<List<AdminAuditRecord>> = _auditLogs.asStateFlow()
+
+    private val _users = MutableStateFlow<List<AdminUserRecord>>(emptyList())
+    val users: StateFlow<List<AdminUserRecord>> = _users.asStateFlow()
 
     private val _latestInviteCode = MutableStateFlow<Pair<String, String>?>(null)
     val latestInviteCode: StateFlow<Pair<String, String>?> = _latestInviteCode.asStateFlow()
@@ -155,6 +159,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             .onFailure { _statusMessage.value = it.message }
         gateway.listFamilies(token).onSuccess { _families.value = it }
             .onFailure { _statusMessage.value = it.message }
+        gateway.listUsers(token).onSuccess { _users.value = it }
         gateway.getAuditLogs(token).onSuccess { _auditLogs.value = it }
             .onFailure { _statusMessage.value = it.message }
     }
@@ -276,6 +281,54 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateUserAppRole(targetUserId: String, newRole: String) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            val token = authManager.getValidAccessToken()
+            if (token == null) {
+                _statusMessage.value = "Admin session expired. Please sign in again."
+                _isLoading.value = false
+                return@launch
+            }
+            gateway.setAppRole(token, targetUserId, newRole).fold(
+                onSuccess = {
+                    _statusMessage.value = "Updated user role to $newRole (logged)."
+                    refreshDashboardInternal()
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "App role update failed."
+                }
+            )
+            _isLoading.value = false
+        }
+    }
+
+    fun setAccountRestriction(targetUserId: String, restricted: Boolean, reason: String) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            val token = authManager.getValidAccessToken()
+            if (token == null) {
+                _statusMessage.value = "Admin session expired."
+                _isLoading.value = false
+                return@launch
+            }
+            gateway.setUserRestriction(token, targetUserId, restricted, reason).fold(
+                onSuccess = {
+                    _statusMessage.value = if (restricted) {
+                        "User account restricted (logged)."
+                    } else {
+                        "User account restored (logged)."
+                    }
+                    refreshDashboardInternal()
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "Restriction update failed."
+                }
+            )
+            _isLoading.value = false
+        }
+    }
+
     fun signOut(onSignedOut: () -> Unit = {}) {
         viewModelScope.launch {
             authManager.signOut()
@@ -290,6 +343,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         _families.value = emptyList()
         _selectedOverview.value = null
         _auditLogs.value = emptyList()
+        _users.value = emptyList()
         _latestInviteCode.value = null
     }
 }

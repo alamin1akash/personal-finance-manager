@@ -61,8 +61,13 @@ import com.example.ui.components.LocalSuccessToast
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LoanOrange
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.OpenInBrowser
 import com.example.util.ApkDownloadResult
+import com.example.util.ApkInstallEvent
 import com.example.util.ApkInstallLaunchResult
+import com.example.util.ApkPreflightIssue
 import com.example.util.AppLanguage
 import com.example.util.AppReleaseInfo
 import com.example.util.AppUpdateChecker
@@ -77,6 +82,7 @@ private enum class InAppUpdateStage {
     DOWNLOADING,
     READY_TO_INSTALL,
     NEEDS_PERMISSION,
+    SIGNING_CONFLICT,
     ERROR
 }
 
@@ -107,8 +113,59 @@ fun AppUpdateDialog(
     var totalBytes by remember { mutableLongStateOf(0L) }
     var downloadedApkFile by remember { mutableStateOf<File?>(null) }
     var stageError by remember { mutableStateOf<String?>(null) }
+    var savedApkFileName by remember { mutableStateOf<String?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var waitingForInstallPermission by remember { mutableStateOf(false) }
+
+    fun handleInstallLaunchResult(launch: ApkInstallLaunchResult) {
+        when (launch) {
+            is ApkInstallLaunchResult.Launched -> {
+                updateStage = InAppUpdateStage.READY_TO_INSTALL
+                stageError = null
+                toast?.show(if (isBn) "আপডেট ইনস্টলার চালু হয়েছে" else "Update installer launched")
+            }
+            is ApkInstallLaunchResult.NeedsUnknownSourcesPermission -> {
+                updateStage = InAppUpdateStage.NEEDS_PERMISSION
+                stageError = null
+            }
+            is ApkInstallLaunchResult.PreflightRejected -> {
+                when (launch.issue) {
+                    ApkPreflightIssue.SIGNING_MISMATCH -> {
+                        updateStage = InAppUpdateStage.SIGNING_CONFLICT
+                        stageError = null
+                    }
+                    ApkPreflightIssue.VERSION_DOWNGRADE -> {
+                        updateStage = InAppUpdateStage.ERROR
+                        stageError = if (isBn) {
+                            "ফোনে থাকা সংস্করণ (${launch.installedVersionCode}) ডাউনলোড করা আপডেটের (${launch.archiveVersionCode}) চেয়ে নতুন।"
+                        } else {
+                            "Installed build (${launch.installedVersionCode}) has a higher version code than this APK (${launch.archiveVersionCode})."
+                        }
+                    }
+                    ApkPreflightIssue.PACKAGE_MISMATCH -> {
+                        updateStage = InAppUpdateStage.ERROR
+                        stageError = if (isBn) {
+                            "ডাউনলোড করা APK ফাইলটি এই অ্যাপের প্যাকেজের সাথে মিলছে না।"
+                        } else {
+                            "Downloaded APK package ID does not match this app."
+                        }
+                    }
+                    ApkPreflightIssue.INVALID_APK -> {
+                        updateStage = InAppUpdateStage.ERROR
+                        stageError = if (isBn) {
+                            "ডাউনলোড করা APK ফাইলটি অসম্পূর্ণ বা নষ্ট হয়েছে। আবার ডাউনলোড করুন।"
+                        } else {
+                            "Downloaded APK file appears corrupted. Please download again."
+                        }
+                    }
+                }
+            }
+            is ApkInstallLaunchResult.Error -> {
+                updateStage = InAppUpdateStage.ERROR
+                stageError = launch.message
+            }
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -118,18 +175,7 @@ fun AppUpdateDialog(
                 if (apk != null && apk.exists() && AppUpdateChecker.canInstallPackages(context)) {
                     waitingForInstallPermission = false
                     updateStage = InAppUpdateStage.READY_TO_INSTALL
-                    when (val launch = AppUpdateChecker.launchApkInstaller(context, apk)) {
-                        is ApkInstallLaunchResult.Launched -> {
-                            toast?.show(if (isBn) "ইনস্টলার চালু হচ্ছে..." else "Opening installer...")
-                        }
-                        is ApkInstallLaunchResult.NeedsUnknownSourcesPermission -> {
-                            updateStage = InAppUpdateStage.NEEDS_PERMISSION
-                        }
-                        is ApkInstallLaunchResult.Error -> {
-                            updateStage = InAppUpdateStage.ERROR
-                            stageError = launch.message
-                        }
-                    }
+                    handleInstallLaunchResult(AppUpdateChecker.launchApkInstaller(context, apk))
                 }
             }
         }
@@ -140,22 +186,66 @@ fun AppUpdateDialog(
         }
     }
 
-    fun triggerInstall(apkFile: File) {
-        when (val launch = AppUpdateChecker.launchApkInstaller(context, apkFile)) {
-            is ApkInstallLaunchResult.Launched -> {
-                updateStage = InAppUpdateStage.READY_TO_INSTALL
-                stageError = null
-                toast?.show(if (isBn) "আপডেট ইনস্টলার চালু হয়েছে" else "Update installer launched")
-            }
-            is ApkInstallLaunchResult.NeedsUnknownSourcesPermission -> {
-                updateStage = InAppUpdateStage.NEEDS_PERMISSION
-                stageError = null
-            }
-            is ApkInstallLaunchResult.Error -> {
-                updateStage = InAppUpdateStage.ERROR
-                stageError = launch.message
+    LaunchedEffect(Unit) {
+        AppUpdateChecker.installEvents.collect { event ->
+            when (event) {
+                is ApkInstallEvent.PendingUserAction -> {
+                    updateStage = InAppUpdateStage.READY_TO_INSTALL
+                }
+                is ApkInstallEvent.Succeeded -> {
+                    stageError = null
+                    toast?.show(if (isBn) "অ্যাপ সফলভাবে আপডেট হয়েছে!" else "App updated successfully!")
+                }
+                is ApkInstallEvent.Aborted -> {
+                    updateStage = InAppUpdateStage.READY_TO_INSTALL
+                    stageError = if (isBn) {
+                        "ইনস্টল সম্পন্ন হয়নি। আবার 'এখনই ইনস্টল করুন' চাপুন।"
+                    } else {
+                        "Installation was cancelled. Tap 'Install Update Now' to retry."
+                    }
+                }
+                is ApkInstallEvent.Conflict -> {
+                    updateStage = InAppUpdateStage.SIGNING_CONFLICT
+                    stageError = event.message.ifBlank { null }
+                }
+                is ApkInstallEvent.Incompatible -> {
+                    updateStage = InAppUpdateStage.ERROR
+                    stageError = if (isBn) {
+                        "এই APK ফোনে ইনস্টল করা ভার্সনের সাথে সামঞ্জস্যপূর্ণ নয়। অনুগ্রহ করে পুরোনো অ্যাপ আনইনস্টল করে নতুনটি ইনস্টল করুন।"
+                    } else {
+                        "Update is incompatible with the currently installed version (${event.message.ifBlank { "downgrade or ABI mismatch" }})."
+                    }
+                }
+                is ApkInstallEvent.InvalidApk -> {
+                    updateStage = InAppUpdateStage.ERROR
+                    stageError = if (isBn) {
+                        "APK প্যাকেজটি যাচাই করা যায়নি। অনুগ্রহ করে আবার ডাউনলোড করুন।"
+                    } else {
+                        "Downloaded APK could not be parsed (${event.message.ifBlank { "invalid package" }}). Please download again."
+                    }
+                }
+                is ApkInstallEvent.StorageError -> {
+                    updateStage = InAppUpdateStage.ERROR
+                    stageError = if (isBn) {
+                        "ফোনে পর্যাপ্ত স্টোরেজ নেই। কিছু জায়গা খালি করে আবার চেষ্টা করুন।"
+                    } else {
+                        "Not enough storage space to install update."
+                    }
+                }
+                is ApkInstallEvent.Failed -> {
+                    updateStage = InAppUpdateStage.ERROR
+                    stageError = if (isBn) {
+                        "ইনস্টল করা যায়নি: ${event.message.ifBlank { "অজানা ত্রুটি" }}"
+                    } else {
+                        event.message.ifBlank { "Package installation failed." }
+                    }
+                }
             }
         }
+    }
+
+    fun triggerInstall(apkFile: File) {
+        handleInstallLaunchResult(AppUpdateChecker.launchApkInstaller(context, apkFile))
     }
 
     fun startInAppDownload(info: AppReleaseInfo) {
@@ -166,6 +256,7 @@ fun AppUpdateDialog(
         downloadedBytes = 0L
         totalBytes = info.apkSizeBytes
         stageError = null
+        savedApkFileName = null
 
         downloadJob = scope.launch {
             when (val res = AppUpdateChecker.downloadApkInApp(
@@ -188,7 +279,12 @@ fun AppUpdateDialog(
                 }
                 is ApkDownloadResult.Error -> {
                     updateStage = InAppUpdateStage.ERROR
-                    stageError = res.message
+                    stageError = if (res.isNetworkError) {
+                        if (isBn) "ইন্টারনেট সংযোগ নেই। ওয়াই-ফাই বা মোবাইল ডেটা চালু করে আবার চেষ্টা করুন।"
+                        else res.message
+                    } else {
+                        res.message
+                    }
                 }
             }
         }
@@ -518,6 +614,13 @@ fun AppUpdateDialog(
 
                                         InAppUpdateStage.READY_TO_INSTALL -> {
                                             val apk = downloadedApkFile
+                                            if (!stageError.isNullOrBlank()) {
+                                                Text(
+                                                    text = stageError.orEmpty(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = LoanOrange
+                                                )
+                                            }
                                             Button(
                                                 onClick = { if (apk != null) triggerInstall(apk) },
                                                 modifier = Modifier
@@ -527,6 +630,86 @@ fun AppUpdateDialog(
                                                 Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(if (isBn) "এখনই ইনস্টল করুন" else "Install Update Now")
+                                            }
+                                        }
+
+                                        InAppUpdateStage.SIGNING_CONFLICT -> {
+                                            val apk = downloadedApkFile
+                                            SurfaceBanner(
+                                                icon = Icons.Default.Security,
+                                                tint = LoanOrange,
+                                                text = if (isBn) {
+                                                    "আপনার ফোনে থাকা আগের অ্যাপটির সাইনিং কী এই আপডেটের সাথে আলাদা, তাই সরাসরি ওভাররাইট করা যাচ্ছে না। প্রথমে নিচে থেকে APK সেভ করুন (বা রিলিজ পেজ খুলুন), এরপর পুরোনো অ্যাপ আনইনস্টল করে নতুন APK ইনস্টল করলে এরপর থেকে সব আপডেট সরাসরি হবে।"
+                                                } else {
+                                                    "Your currently installed build uses a different signing key, so Android blocks overwriting it in place. Save this APK to Downloads first, uninstall the old app once, and install the saved APK — future updates will install directly."
+                                                }
+                                            )
+                                            if (!savedApkFileName.isNullOrBlank()) {
+                                                SurfaceBanner(
+                                                    icon = Icons.Default.CheckCircle,
+                                                    tint = IncomeGreen,
+                                                    text = if (isBn) {
+                                                        "Downloads ফোল্ডারে সেভ হয়েছে: ${savedApkFileName}"
+                                                    } else {
+                                                        "Saved to Downloads: ${savedApkFileName}"
+                                                    }
+                                                )
+                                            }
+                                            if (apk != null && apk.exists()) {
+                                                Button(
+                                                    onClick = {
+                                                        AppUpdateChecker.saveUpdateApkToDownloads(
+                                                            context = context,
+                                                            apkFile = apk,
+                                                            versionName = info.versionName
+                                                        ).onSuccess { name ->
+                                                            savedApkFileName = name
+                                                            toast?.show(
+                                                                if (isBn) "Downloads-এ সেভ হয়েছে: $name"
+                                                                else "Saved to Downloads: $name"
+                                                            )
+                                                        }.onFailure { err ->
+                                                            toast?.show(
+                                                                err.localizedMessage ?: "Failed to save APK",
+                                                                isError = true
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("update_save_apk_button")
+                                                ) {
+                                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(if (isBn) "Downloads-এ APK সেভ করুন" else "Save APK to Downloads")
+                                                }
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (!AppUpdateChecker.launchAppUninstall(context)) {
+                                                        toast?.show(
+                                                            if (isBn) "আনইনস্টল প্রম্পট খোলা যায়নি" else "Could not open uninstall prompt",
+                                                            isError = true
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("update_uninstall_old_button")
+                                            ) {
+                                                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(if (isBn) "পুরোনো অ্যাপ আনইনস্টল করুন" else "Uninstall Old Version")
+                                            }
+                                            if (info.releasePageUrl.startsWith("https://")) {
+                                                TextButton(
+                                                    onClick = { AppUpdateChecker.openReleasePageFallback(context, info) },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(if (isBn) "রিলিজ পেজ খুলুন" else "Open Release Page")
+                                                }
                                             }
                                         }
 
@@ -603,11 +786,17 @@ fun AppUpdateDialog(
                     }
 
                     result is UpdateCheckResult.Error -> {
-                        val msg = (result as UpdateCheckResult.Error).message
+                        val err = result as UpdateCheckResult.Error
+                        val displayMsg = if (err.isNetworkError) {
+                            if (isBn) "ইন্টারনেট সংযোগ নেই। নেটওয়ার্ক চালু করে আবার চেষ্টা করুন।"
+                            else err.message
+                        } else {
+                            err.message
+                        }
                         SurfaceBanner(
                             icon = Icons.Default.ErrorOutline,
                             tint = ExpenseRed,
-                            text = msg
+                            text = displayMsg
                         )
                     }
                 }

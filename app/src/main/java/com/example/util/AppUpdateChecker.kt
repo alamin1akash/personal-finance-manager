@@ -1,14 +1,28 @@
 package com.example.util
 
+import android.app.PendingIntent
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
+import androidx.core.content.pm.PackageInfoCompat
+import com.example.service.ApkInstallResultReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -16,6 +30,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class AppReleaseInfo(
@@ -33,18 +48,49 @@ data class AppReleaseInfo(
 sealed class UpdateCheckResult {
     data class Success(val info: AppReleaseInfo) : UpdateCheckResult()
     data class NotConfigured(val message: String) : UpdateCheckResult()
-    data class Error(val message: String) : UpdateCheckResult()
+    data class Error(val message: String, val isNetworkError: Boolean = false) : UpdateCheckResult()
 }
 
 sealed class ApkDownloadResult {
     data class Success(val apkFile: File) : ApkDownloadResult()
     data class Cancelled(val message: String = "Download cancelled.") : ApkDownloadResult()
-    data class Error(val message: String) : ApkDownloadResult()
+    data class Error(val message: String, val isNetworkError: Boolean = false) : ApkDownloadResult()
+}
+
+enum class ApkPreflightIssue {
+    INVALID_APK,
+    PACKAGE_MISMATCH,
+    VERSION_DOWNGRADE,
+    SIGNING_MISMATCH
+}
+
+data class ApkArchiveInspection(
+    val isValid: Boolean,
+    val issue: ApkPreflightIssue? = null,
+    val archiveVersionName: String = "",
+    val archiveVersionCode: Long = 0L,
+    val installedVersionCode: Long = 0L
+)
+
+sealed class ApkInstallEvent {
+    data object PendingUserAction : ApkInstallEvent()
+    data object Succeeded : ApkInstallEvent()
+    data object Aborted : ApkInstallEvent()
+    data class Conflict(val message: String) : ApkInstallEvent()
+    data class Incompatible(val message: String) : ApkInstallEvent()
+    data class InvalidApk(val message: String) : ApkInstallEvent()
+    data class StorageError(val message: String) : ApkInstallEvent()
+    data class Failed(val message: String) : ApkInstallEvent()
 }
 
 sealed class ApkInstallLaunchResult {
     data object Launched : ApkInstallLaunchResult()
     data object NeedsUnknownSourcesPermission : ApkInstallLaunchResult()
+    data class PreflightRejected(
+        val issue: ApkPreflightIssue,
+        val installedVersionCode: Long = 0L,
+        val archiveVersionCode: Long = 0L
+    ) : ApkInstallLaunchResult()
     data class Error(val message: String) : ApkInstallLaunchResult()
 }
 
@@ -55,6 +101,7 @@ sealed class ApkInstallLaunchResult {
 object AppUpdateChecker {
     const val DEFAULT_GITHUB_REPO = "alamin1akash/personal-finance-manager"
     const val EXTRA_OPEN_HOME_AFTER_UPDATE = "extra_open_home_after_update"
+    const val ACTION_PACKAGE_INSTALL_RESULT = "com.example.action.PACKAGE_INSTALL_RESULT"
     private const val PREFS_NAME = "my_finance_update_prefs"
     private const val KEY_GITHUB_REPO = "github_releases_repo"
     private const val KEY_LAST_CHECKED_AT = "last_checked_at"
@@ -62,6 +109,9 @@ object AppUpdateChecker {
     private const val KEY_OPEN_HOME_AFTER_UPDATE = "open_home_after_update"
     private const val UPDATES_SUBDIR = "updates"
     private const val UPDATE_APK_FILENAME = "my-finance-update.apk"
+
+    private val _installEvents = MutableSharedFlow<ApkInstallEvent>(extraBufferCapacity = 8)
+    val installEvents: SharedFlow<ApkInstallEvent> = _installEvents.asSharedFlow()
 
     private val apiClient by lazy {
         OkHttpClient.Builder()
@@ -291,7 +341,15 @@ object AppUpdateChecker {
         return if (cleaned.isNotEmpty()) cleaned else if (isBn) FIXED_WHATS_NEW_BN else FIXED_WHATS_NEW_EN
     }
 
-    fun parseReleaseJson(jsonBody: String, currentVersion: String): AppReleaseInfo {
+    fun isDebugBuild(context: Context): Boolean {
+        return (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
+
+    fun parseReleaseJson(
+        jsonBody: String,
+        currentVersion: String,
+        preferDebugApk: Boolean = true
+    ): AppReleaseInfo {
         val obj = JSONObject(jsonBody)
         val tagName = obj.optString("tag_name", "").trim()
         val versionName = tagName.removePrefix("v").removePrefix("V").ifBlank { tagName }
@@ -299,8 +357,8 @@ object AppUpdateChecker {
         val releaseNotes = obj.optString("body", "").trim()
         val releasePageUrl = obj.optString("html_url", "").trim()
 
-        var apkUrl: String? = null
-        var apkSize = 0L
+        data class ApkCandidate(val name: String, val url: String, val size: Long)
+        val candidates = mutableListOf<ApkCandidate>()
         val assets = obj.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
@@ -308,12 +366,22 @@ object AppUpdateChecker {
                 val name = asset.optString("name", "")
                 val downloadUrl = asset.optString("browser_download_url", "")
                 if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.startsWith("https://")) {
-                    apkUrl = downloadUrl
-                    apkSize = asset.optLong("size", 0L)
-                    break
+                    candidates.add(ApkCandidate(name, downloadUrl, asset.optLong("size", 0L)))
                 }
             }
         }
+
+        val installableCandidates = candidates.filterNot { candidate ->
+            val lower = candidate.name.lowercase(java.util.Locale.US)
+            lower.contains("androidtest") || lower.contains("unsigned")
+        }
+        val selectedAsset = installableCandidates.firstOrNull { candidate ->
+            val lower = candidate.name.lowercase(java.util.Locale.US)
+            if (preferDebugApk) lower.contains("debug") else lower.contains("release")
+        } ?: installableCandidates.firstOrNull() ?: candidates.firstOrNull()
+
+        val apkUrl = selectedAsset?.url
+        val apkSize = selectedAsset?.size ?: 0L
 
         val isNewer = versionName.isNotBlank() && compareVersions(versionName, currentVersion) > 0
         val isRequired = isNewer && isReleaseMarkedRequired(releaseNotes, releaseTitle)
@@ -330,6 +398,38 @@ object AppUpdateChecker {
         )
     }
 
+    fun isNetworkFailureException(error: Throwable): Boolean =
+        error is java.net.UnknownHostException ||
+            error is java.net.ConnectException ||
+            error is java.net.SocketTimeoutException ||
+            error is java.net.NoRouteToHostException ||
+            error is java.net.SocketException ||
+            error is javax.net.ssl.SSLException ||
+            error is java.io.IOException
+
+    fun resolveHttpFailure(
+        statusCode: Int,
+        isOnline: Boolean,
+        rateLimitRemaining: String?,
+        repo: String
+    ): UpdateCheckResult.Error {
+        if (!isOnline) {
+            return UpdateCheckResult.Error(
+                message = "No internet connection. Please check your Wi-Fi or mobile data and try again.",
+                isNetworkError = true
+            )
+        }
+        return when (statusCode) {
+            404 -> UpdateCheckResult.Error("No published update release found yet for $repo.")
+            403 -> if (rateLimitRemaining == "0") {
+                UpdateCheckResult.Error("Update server is temporarily busy. Please try again in a few minutes.")
+            } else {
+                UpdateCheckResult.Error("Unable to reach update server right now. Check your network connection and try again.")
+            }
+            else -> UpdateCheckResult.Error("Update check failed (HTTP $statusCode).")
+        }
+    }
+
     suspend fun checkLatestRelease(
         context: Context,
         currentVersion: String,
@@ -339,6 +439,12 @@ object AppUpdateChecker {
         if (repo.isBlank()) {
             return@withContext UpdateCheckResult.NotConfigured(
                 "GitHub repository is not configured. Enter owner/repo (e.g. username/personal-finance-manager)."
+            )
+        }
+        if (!com.example.sync.CloudSyncScheduler.isNetworkConnected(context)) {
+            return@withContext UpdateCheckResult.Error(
+                message = "No internet connection. Please check your Wi-Fi or mobile data and try again.",
+                isNetworkError = true
             )
         }
         val endpoint = "https://api.github.com/repos/$repo/releases/latest"
@@ -359,15 +465,33 @@ object AppUpdateChecker {
                 when (response.code) {
                     200 -> {
                         val body = response.body?.string().orEmpty()
-                        UpdateCheckResult.Success(parseReleaseJson(body, currentVersion))
+                        UpdateCheckResult.Success(
+                            parseReleaseJson(
+                                jsonBody = body,
+                                currentVersion = currentVersion,
+                                preferDebugApk = isDebugBuild(context)
+                            )
+                        )
                     }
-                    404 -> UpdateCheckResult.Error("No published GitHub Release found yet for $repo.")
-                    403 -> UpdateCheckResult.Error("GitHub API rate limit reached or repository is private.")
-                    else -> UpdateCheckResult.Error("Update check failed (HTTP ${response.code}).")
+                    else -> resolveHttpFailure(
+                        statusCode = response.code,
+                        isOnline = com.example.sync.CloudSyncScheduler.isNetworkConnected(context),
+                        rateLimitRemaining = response.header("X-RateLimit-Remaining"),
+                        repo = repo
+                    )
                 }
             }
         } catch (e: Exception) {
-            UpdateCheckResult.Error(e.localizedMessage ?: "Unable to reach GitHub Releases.")
+            val offlineOrNetwork = !com.example.sync.CloudSyncScheduler.isNetworkConnected(context) ||
+                isNetworkFailureException(e)
+            UpdateCheckResult.Error(
+                message = if (offlineOrNetwork) {
+                    "No internet connection. Please check your Wi-Fi or mobile data and try again."
+                } else {
+                    e.localizedMessage ?: "Unable to check for updates right now."
+                },
+                isNetworkError = offlineOrNetwork
+            )
         }
     }
 
@@ -393,6 +517,12 @@ object AppUpdateChecker {
         if (!isAllowedApkUrl(downloadUrl)) {
             return@withContext ApkDownloadResult.Error("Invalid or insecure APK download URL.")
         }
+        if (!com.example.sync.CloudSyncScheduler.isNetworkConnected(context)) {
+            return@withContext ApkDownloadResult.Error(
+                message = "No internet connection. Connect to Wi-Fi or mobile data to download the update.",
+                isNetworkError = true
+            )
+        }
         val targetFile = getUpdateApkFile(context)
         val tempFile = File(targetFile.parentFile, "$UPDATE_APK_FILENAME.part")
         if (tempFile.exists()) tempFile.delete()
@@ -408,7 +538,15 @@ object AppUpdateChecker {
 
             downloadClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext ApkDownloadResult.Error("Download failed (HTTP ${response.code}).")
+                    val offline = !com.example.sync.CloudSyncScheduler.isNetworkConnected(context)
+                    return@withContext ApkDownloadResult.Error(
+                        message = if (offline) {
+                            "No internet connection. Download failed because network is disconnected."
+                        } else {
+                            "Download failed (HTTP ${response.code})."
+                        },
+                        isNetworkError = offline
+                    )
                 }
                 val body = response.body
                     ?: return@withContext ApkDownloadResult.Error("Empty download response.")
@@ -455,7 +593,10 @@ object AppUpdateChecker {
                 }
                 if (reportedTotal > 0L && downloaded != reportedTotal) {
                     tempFile.delete()
-                    return@withContext ApkDownloadResult.Error("Download incomplete. Please retry.")
+                    return@withContext ApkDownloadResult.Error(
+                        message = "Download interrupted due to unstable network. Please try again.",
+                        isNetworkError = true
+                    )
                 }
                 if (!tempFile.renameTo(targetFile)) {
                     tempFile.copyTo(targetFile, overwrite = true)
@@ -469,7 +610,16 @@ object AppUpdateChecker {
             ApkDownloadResult.Cancelled()
         } catch (e: Exception) {
             tempFile.delete()
-            ApkDownloadResult.Error(e.localizedMessage ?: "Failed to download APK.")
+            val offlineOrNetwork = !com.example.sync.CloudSyncScheduler.isNetworkConnected(context) ||
+                isNetworkFailureException(e)
+            ApkDownloadResult.Error(
+                message = if (offlineOrNetwork) {
+                    "No internet connection. Please check your network and try again."
+                } else {
+                    e.localizedMessage ?: "Failed to download update."
+                },
+                isNetworkError = offlineOrNetwork
+            )
         }
     }
 
@@ -500,13 +650,209 @@ object AppUpdateChecker {
         }
     }
 
+    fun checkArchiveCompatibility(
+        expectedPackageName: String,
+        archivePackageName: String?,
+        installedVersionCode: Long,
+        archiveVersionCode: Long,
+        installedCertSha256s: Set<String>,
+        archiveCertSha256s: Set<String>,
+        archiveVersionName: String = ""
+    ): ApkArchiveInspection {
+        if (archivePackageName.isNullOrBlank()) {
+            return ApkArchiveInspection(
+                isValid = false,
+                issue = ApkPreflightIssue.INVALID_APK,
+                installedVersionCode = installedVersionCode
+            )
+        }
+        if (archivePackageName != expectedPackageName) {
+            return ApkArchiveInspection(
+                isValid = false,
+                issue = ApkPreflightIssue.PACKAGE_MISMATCH,
+                archiveVersionName = archiveVersionName,
+                archiveVersionCode = archiveVersionCode,
+                installedVersionCode = installedVersionCode
+            )
+        }
+        if (installedVersionCode > 0L && archiveVersionCode > 0L && archiveVersionCode < installedVersionCode) {
+            return ApkArchiveInspection(
+                isValid = false,
+                issue = ApkPreflightIssue.VERSION_DOWNGRADE,
+                archiveVersionName = archiveVersionName,
+                archiveVersionCode = archiveVersionCode,
+                installedVersionCode = installedVersionCode
+            )
+        }
+        if (installedCertSha256s.isNotEmpty() && archiveCertSha256s.isNotEmpty() &&
+            installedCertSha256s.intersect(archiveCertSha256s).isEmpty()
+        ) {
+            return ApkArchiveInspection(
+                isValid = false,
+                issue = ApkPreflightIssue.SIGNING_MISMATCH,
+                archiveVersionName = archiveVersionName,
+                archiveVersionCode = archiveVersionCode,
+                installedVersionCode = installedVersionCode
+            )
+        }
+        return ApkArchiveInspection(
+            isValid = true,
+            issue = null,
+            archiveVersionName = archiveVersionName,
+            archiveVersionCode = archiveVersionCode,
+            installedVersionCode = installedVersionCode
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSigningCertSha256s(packageInfo: PackageInfo?): Set<String> {
+        if (packageInfo == null) return emptySet()
+        val rawSignatures = mutableListOf<Signature>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = packageInfo.signingInfo
+            if (signingInfo != null) {
+                signingInfo.apkContentsSigners?.let { rawSignatures.addAll(it) }
+                if (rawSignatures.isEmpty()) {
+                    signingInfo.signingCertificateHistory?.let { rawSignatures.addAll(it) }
+                }
+            }
+        }
+        if (rawSignatures.isEmpty()) {
+            packageInfo.signatures?.let { rawSignatures.addAll(it) }
+        }
+        if (rawSignatures.isEmpty()) return emptySet()
+        val digest = MessageDigest.getInstance("SHA-256")
+        return rawSignatures.mapNotNull { sig ->
+            runCatching {
+                digest.digest(sig.toByteArray()).joinToString(":") { b -> "%02X".format(b) }
+            }.getOrNull()
+        }.toSet()
+    }
+
+    @Suppress("DEPRECATION")
+    fun inspectDownloadedApk(context: Context, apkFile: File): ApkArchiveInspection {
+        if (!apkFile.exists() || apkFile.length() <= 0L) {
+            return ApkArchiveInspection(isValid = false, issue = ApkPreflightIssue.INVALID_APK)
+        }
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val installedInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageInfo(context.packageName, flags)
+            }
+        }.getOrNull()
+        val archiveInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            }
+        }.getOrNull() ?: return ApkArchiveInspection(
+            isValid = false,
+            issue = ApkPreflightIssue.INVALID_APK,
+            installedVersionCode = installedInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L
+        )
+
+        return checkArchiveCompatibility(
+            expectedPackageName = context.packageName,
+            archivePackageName = archiveInfo.packageName,
+            installedVersionCode = installedInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L,
+            archiveVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo),
+            installedCertSha256s = extractSigningCertSha256s(installedInfo),
+            archiveCertSha256s = extractSigningCertSha256s(archiveInfo),
+            archiveVersionName = archiveInfo.versionName?.trim().orEmpty()
+        )
+    }
+
     fun launchApkInstaller(context: Context, apkFile: File): ApkInstallLaunchResult {
         if (!apkFile.exists() || apkFile.length() <= 0L) {
             return ApkInstallLaunchResult.Error("Update file is missing. Please download again.")
         }
+        val inspection = inspectDownloadedApk(context, apkFile)
+        if (!inspection.isValid && inspection.issue != null) {
+            if (inspection.issue == ApkPreflightIssue.INVALID_APK ||
+                inspection.issue == ApkPreflightIssue.PACKAGE_MISMATCH
+            ) {
+                runCatching { apkFile.delete() }
+            }
+            return ApkInstallLaunchResult.PreflightRejected(
+                issue = inspection.issue,
+                installedVersionCode = inspection.installedVersionCode,
+                archiveVersionCode = inspection.archiveVersionCode
+            )
+        }
         if (!canInstallPackages(context)) {
             return ApkInstallLaunchResult.NeedsUnknownSourcesPermission
         }
+        return installViaPackageInstallerSession(context, apkFile)
+    }
+
+    private fun installViaPackageInstallerSession(context: Context, apkFile: File): ApkInstallLaunchResult {
+        val packageInstaller = context.packageManager.packageInstaller
+        // Clean up any stale incomplete sessions owned by our app to avoid install conflicts
+        runCatching {
+            packageInstaller.mySessions.forEach { info ->
+                runCatching { packageInstaller.abandonSession(info.sessionId) }
+            }
+        }
+
+        var session: PackageInstaller.Session? = null
+        var sessionId = -1
+        return try {
+            val params = PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL
+            ).apply {
+                setAppPackageName(context.packageName)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    setInstallReason(PackageManager.INSTALL_REASON_USER)
+                }
+            }
+            sessionId = packageInstaller.createSession(params)
+            session = packageInstaller.openSession(sessionId)
+
+            apkFile.inputStream().use { input ->
+                session.openWrite("base.apk", 0L, apkFile.length()).use { output ->
+                    input.copyTo(output, bufferSize = 32 * 1024)
+                    session.fsync(output)
+                }
+            }
+
+            val callbackIntent = Intent(context, ApkInstallResultReceiver::class.java).apply {
+                action = ACTION_PACKAGE_INSTALL_RESULT
+            }
+            val mutabilityFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_MUTABLE
+            } else {
+                0
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                sessionId,
+                callbackIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag
+            )
+            markPendingUpdateInstall(context)
+            session.commit(pendingIntent.intentSender)
+            session.close()
+            session = null
+            ApkInstallLaunchResult.Launched
+        } catch (e: Exception) {
+            runCatching { session?.abandon() }
+            if (sessionId != -1) {
+                runCatching { packageInstaller.abandonSession(sessionId) }
+            }
+            launchLegacyFileProviderInstaller(context, apkFile)
+                ?: ApkInstallLaunchResult.Error(e.localizedMessage ?: "Could not start package installer.")
+        }
+    }
+
+    private fun launchLegacyFileProviderInstaller(context: Context, apkFile: File): ApkInstallLaunchResult? {
         return try {
             val contentUri = FileProvider.getUriForFile(
                 context,
@@ -521,8 +867,108 @@ object AppUpdateChecker {
             markPendingUpdateInstall(context)
             context.startActivity(installIntent)
             ApkInstallLaunchResult.Launched
-        } catch (e: Exception) {
-            ApkInstallLaunchResult.Error(e.localizedMessage ?: "Could not start package installer.")
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun handleInstallResultBroadcast(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val rawMessage = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent = IntentCompat.getParcelableExtra(
+                    intent,
+                    Intent.EXTRA_INTENT,
+                    Intent::class.java
+                )
+                if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(confirmIntent) }
+                        .onFailure {
+                            _installEvents.tryEmit(
+                                ApkInstallEvent.Failed(it.localizedMessage ?: "Could not open installer prompt.")
+                            )
+                        }
+                }
+                _installEvents.tryEmit(ApkInstallEvent.PendingUserAction)
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                clearCachedUpdateApk(context)
+                _installEvents.tryEmit(ApkInstallEvent.Succeeded)
+            }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                _installEvents.tryEmit(ApkInstallEvent.Aborted)
+            }
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> {
+                _installEvents.tryEmit(ApkInstallEvent.Conflict(rawMessage))
+            }
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> {
+                _installEvents.tryEmit(ApkInstallEvent.Incompatible(rawMessage))
+            }
+            PackageInstaller.STATUS_FAILURE_INVALID -> {
+                clearCachedUpdateApk(context)
+                _installEvents.tryEmit(ApkInstallEvent.InvalidApk(rawMessage))
+            }
+            PackageInstaller.STATUS_FAILURE_STORAGE -> {
+                _installEvents.tryEmit(ApkInstallEvent.StorageError(rawMessage))
+            }
+            else -> {
+                _installEvents.tryEmit(ApkInstallEvent.Failed(rawMessage))
+            }
+        }
+    }
+
+    fun saveUpdateApkToDownloads(context: Context, apkFile: File, versionName: String): Result<String> {
+        if (!apkFile.exists() || apkFile.length() <= 0L) {
+            return Result.failure(IllegalStateException("Downloaded APK file not found."))
+        }
+        val cleanVer = versionName.trim().removePrefix("v").removePrefix("V")
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "latest" }
+        val fileName = "MyFinance-v$cleanVer.apk"
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create file in Downloads.")
+                try {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        apkFile.inputStream().use { input -> input.copyTo(out) }
+                    } ?: throw IllegalStateException("Could not write to Downloads.")
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw e
+                }
+            } else {
+                val appExtDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                    ?: context.filesDir
+                if (!appExtDownloads.exists()) appExtDownloads.mkdirs()
+                val dest = File(appExtDownloads, fileName)
+                apkFile.copyTo(dest, overwrite = true)
+            }
+            fileName
+        }
+    }
+
+    fun launchAppUninstall(context: Context): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:${context.packageName}")).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

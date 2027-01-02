@@ -100,6 +100,7 @@ import com.example.ui.theme.LoanOrange
 import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
+import com.example.util.Strings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -165,11 +166,11 @@ fun FamilyHubScreen(
         it.isActive && signedInMasked.isNotBlank() && it.phoneMasked == signedInMasked
     }
     val canManageFamily = canCreateFamily ||
-        verifiedRole == com.example.cloud.AppAccessRole.SUPER_ADMIN ||
-        verifiedRole == com.example.cloud.AppAccessRole.FAMILY_OWNER ||
-        currentActorMember?.role == FamilyRole.OWNER ||
-        currentActorMember?.role == FamilyRole.ADMIN ||
-        (verifiedRole == null && authState !is AuthUiState.SignedIn && members.none { it.role == FamilyRole.OWNER })
+        com.example.util.RoleAccessPolicy.canManageFamily(verifiedRole) ||
+        (verifiedRole == null && authState !is AuthUiState.SignedIn &&
+            (currentActorMember?.role == FamilyRole.OWNER || currentActorMember?.role == FamilyRole.ADMIN))
+    val canViewPrivateWallets = com.example.util.RoleAccessPolicy.canViewPrivateWalletsInFamily(verifiedRole)
+    val canManageDevices = canManageFamily && com.example.util.RoleAccessPolicy.canManageDevices(verifiedRole)
     val activeMembersCount = members.count { it.isActive }
     val sharedBalance = accounts
         .filter { !it.isArchived && it.ownershipMode != WalletOwnershipMode.PRIVATE }
@@ -660,7 +661,10 @@ fun FamilyHubScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                items(accounts.filter { !it.isArchived }, key = { "perm-acc-${it.id}" }) { acc ->
+                val visiblePermissionWallets = accounts.filter {
+                    !it.isArchived && (canViewPrivateWallets || it.ownershipMode != WalletOwnershipMode.PRIVATE)
+                }
+                items(visiblePermissionWallets, key = { "perm-acc-${it.id}" }) { acc ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -901,7 +905,7 @@ fun FamilyHubScreen(
                                     color = if (dev.isRevoked) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (!dev.isRevoked) {
+                            if (!dev.isRevoked && canManageDevices) {
                                 TextButton(onClick = { familyViewModel.revokeDevice(dev.deviceId) }) {
                                     Text(if (isBn) "রিভোক" else "Revoke", color = ExpenseRed)
                                 }
@@ -974,8 +978,12 @@ fun FamilyHubScreen(
         )
     }
     if (showRequestMoney && activeGroupId != null) {
-        val requesterId = members.firstOrNull()?.id ?: 0L
-        val payerId = members.getOrNull(1)?.id ?: requesterId
+        val requesterId = currentActorMember?.id
+            ?: members.firstOrNull { it.isActive }?.id
+            ?: 0L
+        val payerId = members.firstOrNull { it.isActive && it.role == FamilyRole.OWNER && it.id != requesterId }?.id
+            ?: members.firstOrNull { it.isActive && it.id != requesterId }?.id
+            ?: requesterId
         RequestMoneyDialog(
             language = language,
             onDismiss = { showRequestMoney = false },
@@ -1104,11 +1112,33 @@ private fun EmailAuthCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val trimmedEmailInput = emailInput.trim()
+                    val isPhoneInEmailField = trimmedEmailInput.isNotEmpty() &&
+                        !trimmedEmailInput.contains("@") &&
+                        com.example.util.UserProfile.isValidPhoneNumber(trimmedEmailInput)
                     OutlinedTextField(
                         value = emailInput,
-                        onValueChange = { emailInput = it },
-                        label = { Text(if (isBn) "ইমেইল" else "Email Address") },
+                        onValueChange = { emailInput = it.replace(" ", "") },
+                        label = { Text(Strings.pick(language, en = "Email Address", bn = "ইমেইল ঠিকানা", hi = "ईमेल पता", de = "E-Mail-Adresse", fr = "Adresse e-mail", it = "Indirizzo e-mail", es = "Correo electrónico", ar = "البريد الإلكتروني")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        isError = isPhoneInEmailField,
+                        supportingText = if (isPhoneInEmailField) {
+                            {
+                                Text(
+                                    Strings.pick(
+                                        language,
+                                        en = "Enter your email address here, not a phone number",
+                                        bn = "এখানে ফোন নম্বর নয়, আপনার ইমেইল লিখুন",
+                                        hi = "यहाँ फ़ोन नंबर नहीं, अपना ईमेल दर्ज करें",
+                                        de = "Bitte E-Mail-Adresse eingeben, keine Telefonnummer",
+                                        fr = "Entrez votre e-mail ici, pas un numéro",
+                                        it = "Inserisci la tua email, non il numero di telefono",
+                                        es = "Ingresa tu correo aquí, no un teléfono",
+                                        ar = "أدخل بريدك الإلكتروني هنا، وليس رقم هاتف"
+                                    )
+                                )
+                            }
+                        } else null,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("email_auth_input")
                     )
@@ -1135,8 +1165,8 @@ private fun EmailAuthCard(
                         Text(errText, style = MaterialTheme.typography.bodySmall, color = ExpenseRed)
                     }
                     Button(
-                        onClick = { onSignIn(emailInput, passwordInput) },
-                        enabled = emailInput.isNotBlank() && passwordInput.length >= 6,
+                        onClick = { onSignIn(trimmedEmailInput, passwordInput) },
+                        enabled = com.example.util.UserProfile.isValidEmailAddress(trimmedEmailInput) && passwordInput.length >= 6,
                         modifier = Modifier.fillMaxWidth().testTag("email_auth_submit_button")
                     ) {
                         Text(if (isBn) "সাইন ইন করুন" else "Sign In")

@@ -89,7 +89,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleLanguage() {
-        val next = if (_language.value == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+        val all = AppLanguage.entries
+        val next = all[(all.indexOf(_language.value) + 1) % all.size]
         setLanguage(next)
     }
 

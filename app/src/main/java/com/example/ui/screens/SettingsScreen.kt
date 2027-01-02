@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.ui.components.LocalSuccessToast
+import com.example.ui.dialogs.LanguagePickerDialog
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
@@ -110,6 +113,7 @@ fun SettingsScreen(
     profile: UserProfile? = null,
     isSignedIn: Boolean = false,
     isSuperAdmin: Boolean = false,
+    verifiedRole: com.example.cloud.AppAccessRole? = null,
     onOpenProfile: () -> Unit = {},
     onLogoutConfirmed: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -117,6 +121,14 @@ fun SettingsScreen(
     val isBn = language == AppLanguage.BN
     val toast = LocalSuccessToast.current
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showLanguagePickerDialog by remember { mutableStateOf(false) }
+
+    val isMemberRestricted = com.example.util.RoleAccessPolicy.isMemberRestricted(verifiedRole)
+    val canCustomizeStudio = com.example.util.RoleAccessPolicy.canCustomizeStudio(verifiedRole)
+    val canManageWallets = com.example.util.RoleAccessPolicy.canManageWallets(verifiedRole)
+    val canConfigureAutoSync = com.example.util.RoleAccessPolicy.canConfigureAutoSync(verifiedRole)
+    val canManageBackups = com.example.util.RoleAccessPolicy.canManageSecurityBackups(verifiedRole)
+    val showAccessPortal = com.example.util.RoleAccessPolicy.canViewAdminPortalShortcut(isSignedIn, isSuperAdmin)
 
     LazyColumn(
         modifier = modifier
@@ -140,10 +152,52 @@ fun SettingsScreen(
             }
         }
 
+        if (isMemberRestricted) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().testTag("settings_member_role_banner"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (isBn) {
+                                "সদস্য রোল (Member): আপনি অনুমোদিত ড্যাশবোর্ড, লেনদেন ও ফ্যামিলি হাব ব্যবহার করতে পারবেন। ওয়ালেট ব্যবস্থাপনা, থিম স্টুডিও, অটো-সিঙ্ক ও ব্যাকআপ শুধুমাত্র ওনার/অ্যাডমিনের জন্য সীমাবদ্ধ।"
+                            } else {
+                                "Member Role: Scoped to personal dashboard, transactions & Family Hub. Wallet admin, Theme Studio, Auto-Sync & Backup export are restricted to Owner/Admin."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
         // 2. Preferences (Theme Mode, Language, Privacy)
         item {
             SettingsSectionCard(
-                title = if (isBn) "পছন্দ ও ডিসপ্লে" else "Preferences",
+                title = Strings.pick(
+                    language,
+                    en = "Preferences",
+                    bn = "পছন্দ ও ডিসপ্লে",
+                    hi = "प्राथमिकताएं",
+                    de = "Einstellungen",
+                    fr = "Préférences",
+                    it = "Preferenze",
+                    es = "Preferencias",
+                    ar = "التفضيلات"
+                ),
                 icon = Icons.Default.SettingsBrightness
             ) {
                 Row(
@@ -190,45 +244,92 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 )
 
-                // Language selector
-                Row(
+                // Multi-language selector (Bangla, English, Hindi, German, French, Italian, Spanish, Arabic)
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (isBn) "ভাষা" else "Language",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showLanguagePickerDialog = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_language_picker"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = Strings.pick(
+                                    language,
+                                    en = "Language",
+                                    bn = "ভাষা",
+                                    hi = "भाषा",
+                                    de = "Sprache",
+                                    fr = "Langue",
+                                    it = "Lingua",
+                                    es = "Idioma",
+                                    ar = "اللغة"
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = language.nativeName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LanguagePill(
-                            text = "English",
-                            selected = language == AppLanguage.EN,
-                            onClick = {
-                                onSelectLanguage(AppLanguage.EN)
-                                toast?.show("Language set to English")
-                            },
-                            testTag = "settings_lang_en"
-                        )
-                        LanguagePill(
-                            text = "বাংলা",
-                            selected = language == AppLanguage.BN,
-                            onClick = {
-                                onSelectLanguage(AppLanguage.BN)
-                                toast?.show("ভাষা বাংলায় সেভ হয়েছে")
-                            },
-                            testTag = "settings_lang_bn"
-                        )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppLanguage.entries.forEach { langOption ->
+                            LanguagePill(
+                                text = langOption.nativeName,
+                                selected = language == langOption,
+                                onClick = {
+                                    onSelectLanguage(langOption)
+                                    toast?.show(
+                                        Strings.pick(
+                                            langOption,
+                                            en = "Language set to ${langOption.englishName}",
+                                            bn = "ভাষা বাংলায় সেভ হয়েছে",
+                                            hi = "भाषा हिन्दी पर सेट की गई",
+                                            de = "Sprache auf Deutsch eingestellt",
+                                            fr = "Langue définie sur Français",
+                                            it = "Lingua impostata su Italiano",
+                                            es = "Idioma cambiado a Español",
+                                            ar = "تم تعيين اللغة إلى العربية"
+                                        )
+                                    )
+                                },
+                                testTag = "settings_lang_${langOption.code}"
+                            )
+                        }
                     }
                 }
 
@@ -291,29 +392,31 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Personalization (Theme Studio & Card Designer)
-        item {
-            SettingsSectionCard(
-                title = Strings.appearance(language),
-                icon = Icons.Default.Palette
-            ) {
-                SettingsRowItem(
-                    icon = Icons.Default.Palette,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = if (isBn) "থিম স্টুডিও" else "Theme Studio",
-                    subtitle = if (isBn) "কার্ড ম্যাটেরিয়াল, অ্যাকসেন্ট, রাউন্ডনেস ও ফন্ট সাইজ" else "Card materials, accents, roundness & font scale",
-                    onClick = onOpenThemeStudio,
-                    testTag = "settings_open_theme_studio"
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingsRowItem(
-                    icon = Icons.Default.CreditCard,
-                    iconTint = TransferBlue,
-                    title = if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer",
-                    subtitle = if (isBn) "প্রতিটি ব্যাংক ও MFS অ্যাকাউন্টের আলাদা কার্ড স্টাইল" else "Custom card styling per bank, MFS & cash wallet",
-                    onClick = onOpenCardDesigner,
-                    testTag = "settings_open_card_designer"
-                )
+        // 3. Personalization (Theme Studio & Card Designer — hidden for FAMILY_MEMBER)
+        if (canCustomizeStudio) {
+            item {
+                SettingsSectionCard(
+                    title = Strings.appearance(language),
+                    icon = Icons.Default.Palette
+                ) {
+                    SettingsRowItem(
+                        icon = Icons.Default.Palette,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        title = if (isBn) "থিম স্টুডিও" else "Theme Studio",
+                        subtitle = if (isBn) "কার্ড ম্যাটেরিয়াল, অ্যাকসেন্ট, রাউন্ডনেস ও ফন্ট সাইজ" else "Card materials, accents, roundness & font scale",
+                        onClick = onOpenThemeStudio,
+                        testTag = "settings_open_theme_studio"
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    SettingsRowItem(
+                        icon = Icons.Default.CreditCard,
+                        iconTint = TransferBlue,
+                        title = if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer",
+                        subtitle = if (isBn) "প্রতিটি ব্যাংক ও MFS অ্যাকাউন্টের আলাদা কার্ড স্টাইল" else "Custom card styling per bank, MFS & cash wallet",
+                        onClick = onOpenCardDesigner,
+                        testTag = "settings_open_card_designer"
+                    )
+                }
             }
         }
 
@@ -323,21 +426,23 @@ fun SettingsScreen(
                 title = if (isBn) "ফাইন্যান্স টুলস" else "Finance Tools",
                 icon = Icons.Default.PieChart
             ) {
-                SettingsRowItem(
-                    icon = Icons.Default.AccountBalanceWallet,
-                    iconTint = EmeraldPrimary,
-                    title = if (isBn) "ওয়ালেট ব্যবস্থাপনা" else "Manage Wallets",
-                    subtitle = if (isBn) {
-                        val archSuffix = if (archivedWalletsCount > 0) " • ${CurrencyFormatter.toBengaliDigits(archivedWalletsCount.toString())} আর্কাইভ" else ""
-                        "যোগ, সম্পাদনা, আর্কাইভ বা মুছুন (${CurrencyFormatter.toBengaliDigits(activeWalletsCount.toString())} সক্রিয়$archSuffix)"
-                    } else {
-                        val archSuffix = if (archivedWalletsCount > 0) " • $archivedWalletsCount archived" else ""
-                        "Add, edit, archive or remove wallets ($activeWalletsCount active$archSuffix)"
-                    },
-                    onClick = onOpenManageWallets,
-                    testTag = "settings_open_manage_wallets"
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                if (canManageWallets) {
+                    SettingsRowItem(
+                        icon = Icons.Default.AccountBalanceWallet,
+                        iconTint = EmeraldPrimary,
+                        title = if (isBn) "ওয়ালেট ব্যবস্থাপনা" else "Manage Wallets",
+                        subtitle = if (isBn) {
+                            val archSuffix = if (archivedWalletsCount > 0) " • ${CurrencyFormatter.toBengaliDigits(archivedWalletsCount.toString())} আর্কাইভ" else ""
+                            "যোগ, সম্পাদনা, আর্কাইভ বা মুছুন (${CurrencyFormatter.toBengaliDigits(activeWalletsCount.toString())} সক্রিয়$archSuffix)"
+                        } else {
+                            val archSuffix = if (archivedWalletsCount > 0) " • $archivedWalletsCount archived" else ""
+                            "Add, edit, archive or remove wallets ($activeWalletsCount active$archSuffix)"
+                        },
+                        onClick = onOpenManageWallets,
+                        testTag = "settings_open_manage_wallets"
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                }
                 SettingsRowItem(
                     icon = Icons.Default.EventRepeat,
                     iconTint = LoanOrange,
@@ -374,20 +479,22 @@ fun SettingsScreen(
                     onClick = onOpenReports,
                     testTag = "settings_open_reports"
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingsRowItem(
-                    icon = Icons.Default.NotificationsActive,
-                    iconTint = if (isListenerGranted) IncomeGreen else TransferBlue,
-                    title = Strings.reviewInbox(language),
-                    subtitle = if (isListenerGranted) {
-                        if (isBn) "নোটিফিকেশন অ্যাক্সেস চালু • অফলাইন পার্সিং" else "Listener active • On-device alert parsing"
-                    } else {
-                        if (isBn) "অনুমতি দিলে ব্যাংক ও MFS অ্যালার্ট আসবে" else "Enable access to detect bank & MFS alerts"
-                    },
-                    badgeCount = pendingReviewCount,
-                    onClick = onOpenReviewInbox,
-                    testTag = "settings_open_review_inbox"
-                )
+                if (canConfigureAutoSync) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    SettingsRowItem(
+                        icon = Icons.Default.NotificationsActive,
+                        iconTint = if (isListenerGranted) IncomeGreen else TransferBlue,
+                        title = Strings.reviewInbox(language),
+                        subtitle = if (isListenerGranted) {
+                            if (isBn) "নোটিফিকেশন অ্যাক্সেস চালু • অফলাইন পার্সিং" else "Listener active • On-device alert parsing"
+                        } else {
+                            if (isBn) "অনুমতি দিলে ব্যাংক ও MFS অ্যালার্ট আসবে" else "Enable access to detect bank & MFS alerts"
+                        },
+                        badgeCount = pendingReviewCount,
+                        onClick = onOpenReviewInbox,
+                        testTag = "settings_open_review_inbox"
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsRowItem(
                     icon = Icons.Default.Group,
@@ -420,16 +527,18 @@ fun SettingsScreen(
                     onClick = onOpenSecurity,
                     testTag = "settings_open_security"
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingsRowItem(
-                    icon = Icons.Default.Storage,
-                    iconTint = TransferBlue,
-                    title = if (isBn) "এনক্রিপ্টেড ব্যাকআপ ও রিস্টোর" else "Encrypted Backup & Restore",
-                    subtitle = if (isBn) "AES-256-GCM পাসওয়ার্ড-সুরক্ষিত অফলাইন ফাইল" else "AES-256-GCM encrypted offline .fmbak file",
-                    onClick = onOpenBackupRestore,
-                    testTag = "settings_open_backup"
-                )
-                if (!isSignedIn || isSuperAdmin) {
+                if (canManageBackups) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    SettingsRowItem(
+                        icon = Icons.Default.Storage,
+                        iconTint = TransferBlue,
+                        title = if (isBn) "এনক্রিপ্টেড ব্যাকআপ ও রিস্টোর" else "Encrypted Backup & Restore",
+                        subtitle = if (isBn) "AES-256-GCM পাসওয়ার্ড-সুরক্ষিত অফলাইন ফাইল" else "AES-256-GCM encrypted offline .fmbak file",
+                        onClick = onOpenBackupRestore,
+                        testTag = "settings_open_backup"
+                    )
+                }
+                if (showAccessPortal) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     SettingsRowItem(
                         icon = Icons.Default.AdminPanelSettings,
@@ -497,6 +606,29 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (showLanguagePickerDialog) {
+        LanguagePickerDialog(
+            selectedLanguage = language,
+            onSelectLanguage = { chosen ->
+                onSelectLanguage(chosen)
+                toast?.show(
+                    Strings.pick(
+                        chosen,
+                        en = "Language set to ${chosen.englishName}",
+                        bn = "ভাষা বাংলায় সেভ হয়েছে",
+                        hi = "भाषा हिन्दी पर सेट की गई",
+                        de = "Sprache auf Deutsch eingestellt",
+                        fr = "Langue définie sur Français",
+                        it = "Lingua impostata su Italiano",
+                        es = "Idioma cambiado a Español",
+                        ar = "تم تعيين اللغة إلى العربية"
+                    )
+                )
+            },
+            onDismiss = { showLanguagePickerDialog = false }
+        )
     }
 
     if (showLogoutDialog) {

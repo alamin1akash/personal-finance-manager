@@ -97,6 +97,15 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     )
     val verifiedRole: StateFlow<com.example.cloud.AppAccessRole?> = _verifiedRole.asStateFlow()
 
+    private val _promotedAdminSession =
+        MutableStateFlow<Pair<com.example.cloud.CloudSession, com.example.cloud.VerifiedRoleInfo>?>(null)
+    val promotedAdminSession: StateFlow<Pair<com.example.cloud.CloudSession, com.example.cloud.VerifiedRoleInfo>?> =
+        _promotedAdminSession.asStateFlow()
+
+    fun consumePromotedAdminSession() {
+        _promotedAdminSession.value = null
+    }
+
     private fun startAutoSyncInBackground() {
         if (!SupabaseConfig.isConfigured || authManager.getCurrentSession() == null) return
         sessionStore.setSyncEnabled(true)
@@ -108,10 +117,75 @@ class FamilySyncViewModel(application: Application) : AndroidViewModel(applicati
     fun refreshSessionIfNeeded() {
         if (!SupabaseConfig.isConfigured) return
         viewModelScope.launch {
-            val token = authManager.getValidAccessToken()
-            if (token != null) {
-                startAutoSyncInBackground()
+            val token = authManager.getValidAccessToken() ?: return@launch
+            val roleResult = supabaseClient.callRpcJson("get_my_access_role", token, org.json.JSONObject())
+            roleResult.onSuccess { raw ->
+                val obj = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@onSuccess
+                val role = com.example.cloud.AppAccessRole.fromServerString(
+                    obj.optString("role", "FAMILY_MEMBER")
+                )
+                val isRestricted = obj.optBoolean("isRestricted", false)
+                val reason = obj.optString("restrictionReason", "")
+                val session = authManager.getCurrentSession()
+
+                if (isRestricted) {
+                    signOut()
+                    _statusMessage.value = reason.ifBlank { "This account is currently restricted." }
+                    return@launch
+                }
+
+                if (role == com.example.cloud.AppAccessRole.SUPER_ADMIN && session != null) {
+                    // Promote session cleanly into isolated Admin vault and clear Family session store.
+                    val info = com.example.cloud.VerifiedRoleInfo(
+                        userId = session.userId,
+                        role = role,
+                        isRestricted = false,
+                        restrictionReason = reason
+                    )
+                    CloudSyncScheduler.cancelAll(getApplication())
+                    authManager.clearLocalSessionState()
+                    sessionStore.clearVerifiedRole()
+                    _verifiedRole.value = role
+                    _isCloudSyncEnabled.value = false
+                    _promotedAdminSession.value = session to info
+                    return@launch
+                }
+
+                _verifiedRole.value = role
+                if (session != null) {
+                    sessionStore.saveVerifiedRole(session.userId, role)
+                }
             }
+            startAutoSyncInBackground()
+        }
+    }
+
+    fun saveCredentialSecurity(
+        passwordForHash: String?,
+        sshPublicKey: String?,
+        onResult: (Result<com.example.security.CredentialVaultSummary>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val localResult = com.example.security.CredentialSecurityHelper.saveEncryptedCredentialMetadata(
+                context = getApplication(),
+                passwordForHash = passwordForHash,
+                sshPublicKey = sshPublicKey
+            )
+            localResult.onSuccess { summary ->
+                val token = authManager.getValidAccessToken()
+                if (token != null && SupabaseConfig.isConfigured) {
+                    supabaseClient.saveMyCredentialSecurity(
+                        accessToken = token,
+                        sshPublicKey = sshPublicKey?.trim().orEmpty(),
+                        sshFingerprintSha256 = summary.sshFingerprintSha256,
+                        passphraseVerifier = passwordForHash?.takeIf { it.length >= 6 }.orEmpty()
+                    )
+                }
+                _statusMessage.value = "Security credentials hashed & stored safely."
+            }.onFailure { err ->
+                _statusMessage.value = err.message ?: "Failed to save security credentials."
+            }
+            onResult(localResult)
         }
     }
 

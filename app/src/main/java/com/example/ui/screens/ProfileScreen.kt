@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
@@ -68,6 +69,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Account
 import com.example.data.model.AccountType
 import com.example.ui.components.LocalSuccessToast
+import com.example.ui.dialogs.LanguagePickerDialog
 import com.example.ui.theme.BKashPink
 import com.example.ui.theme.BankBlue
 import com.example.ui.theme.CashGreen
@@ -86,6 +90,7 @@ import com.example.ui.theme.LocalDynamicTheme
 import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
+import com.example.util.Strings
 import com.example.util.UserProfile
 import com.example.util.UserProfileManager
 import com.example.util.UserRoleBadge
@@ -97,13 +102,16 @@ fun ProfileScreen(
     accounts: List<Account>,
     familyGroupName: String?,
     language: AppLanguage,
+    verifiedRole: com.example.cloud.AppAccessRole? = null,
     onToggleLanguage: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = { onToggleLanguage() },
     onOpenThemeStudio: () -> Unit,
     onOpenCardDesigner: () -> Unit,
     onOpenSecurity: () -> Unit,
     onLogoutConfirmed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val canCustomizeStudio = com.example.util.RoleAccessPolicy.canCustomizeStudio(verifiedRole)
     val isBn = language == AppLanguage.BN
     val profile by profileManager.profile.collectAsStateWithLifecycle()
     val resolvedTheme = LocalDynamicTheme.current
@@ -111,6 +119,7 @@ fun ProfileScreen(
 
     var showEditDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showLanguagePickerDialog by remember { mutableStateOf(false) }
     var avatarVersion by remember { mutableStateOf(0) }
 
     // Zero-permission Android Photo Picker for avatar upload
@@ -262,38 +271,47 @@ fun ProfileScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = if (isBn) "ব্যক্তিগত পছন্দসমূহ" else "Personal Preferences",
+                        text = Strings.pick(
+                            language,
+                            en = "Personal Preferences",
+                            bn = "ব্যক্তিগত পছন্দসমূহ",
+                            hi = "व्यक्तिगत प्राथमिकताएं",
+                            de = "Persönliche Einstellungen",
+                            fr = "Préférences personnelles",
+                            it = "Preferenze personali",
+                            es = "Preferencias personales",
+                            ar = "التفضيلات الشخصية"
+                        ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    ProfileShortcutRow(
-                        icon = Icons.Default.Palette,
-                        tint = MaterialTheme.colorScheme.primary,
-                        title = if (isBn) "থিম স্টুডিও" else "Theme Studio",
-                        subtitle = if (isBn) "আপনার ব্যক্তিগত থিম ও ম্যাটেরিয়াল" else "Customize app theme & card textures",
-                        onClick = onOpenThemeStudio,
-                        testTag = "profile_open_theme_studio"
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    ProfileShortcutRow(
-                        icon = Icons.Default.CreditCard,
-                        tint = TransferBlue,
-                        title = if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer",
-                        subtitle = if (isBn) "প্রতিটি অ্যাকাউন্টের আলাদা কার্ড স্টাইল" else "Unique card style per bank & MFS",
-                        onClick = onOpenCardDesigner,
-                        testTag = "profile_open_card_designer"
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    if (canCustomizeStudio) {
+                        ProfileShortcutRow(
+                            icon = Icons.Default.Palette,
+                            tint = MaterialTheme.colorScheme.primary,
+                            title = if (isBn) "থিম স্টুডিও" else "Theme Studio",
+                            subtitle = if (isBn) "আপনার ব্যক্তিগত থিম ও ম্যাটেরিয়াল" else "Customize app theme & card textures",
+                            onClick = onOpenThemeStudio,
+                            testTag = "profile_open_theme_studio"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        ProfileShortcutRow(
+                            icon = Icons.Default.CreditCard,
+                            tint = TransferBlue,
+                            title = if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer",
+                            subtitle = if (isBn) "প্রতিটি অ্যাকাউন্টের আলাদা কার্ড স্টাইল" else "Unique card style per bank & MFS",
+                            onClick = onOpenCardDesigner,
+                            testTag = "profile_open_card_designer"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    }
                     ProfileShortcutRow(
                         icon = Icons.Default.Language,
                         tint = EmeraldPrimary,
-                        title = if (isBn) "ভাষা (বাংলা / English)" else "Language (EN / BN)",
-                        subtitle = if (isBn) "বর্তমান ভাষা: বাংলা" else "Active language: English",
-                        onClick = {
-                            onToggleLanguage()
-                            toast?.show(if (isBn) "Language changed to English" else "ভাষা বাংলায় পরিবর্তন হয়েছে")
-                        },
+                        title = Strings.language(language),
+                        subtitle = language.nativeName,
+                        onClick = { showLanguagePickerDialog = true },
                         testTag = "profile_toggle_language"
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -338,7 +356,7 @@ fun ProfileScreen(
     if (showEditDialog) {
         EditProfileDialog(
             profile = profile,
-            isBn = isBn,
+            language = language,
             onPickAvatar = {
                 photoPicker.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -360,6 +378,17 @@ fun ProfileScreen(
                 toast?.showSaved(isBn)
             },
             onDismiss = { showEditDialog = false }
+        )
+    }
+
+    if (showLanguagePickerDialog) {
+        LanguagePickerDialog(
+            selectedLanguage = language,
+            onSelectLanguage = { selected ->
+                onSelectLanguage(selected)
+                toast?.show(selected.nativeName)
+            },
+            onDismiss = { showLanguagePickerDialog = false }
         )
     }
 
@@ -706,20 +735,40 @@ private fun ProfileShortcutRow(
 @Composable
 private fun EditProfileDialog(
     profile: UserProfile,
-    isBn: Boolean,
+    language: AppLanguage,
     onPickAvatar: () -> Unit,
     onRemoveAvatar: () -> Unit,
     onSave: (fullName: String, username: String, email: String, phone: String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isBn = language == AppLanguage.BN
+    val (initEmail, initPhone) = remember(profile.email, profile.phone) {
+        UserProfile.sanitizeContactPair(profile.email, profile.phone)
+    }
     var fullName by remember(profile.fullName) { mutableStateOf(profile.fullName) }
     var username by remember(profile.username) { mutableStateOf(profile.username) }
-    var email by remember(profile.email) { mutableStateOf(profile.email) }
-    var phone by remember(profile.phone) { mutableStateOf(profile.phone) }
+    var email by remember(initEmail) { mutableStateOf(initEmail) }
+    var phone by remember(initPhone) { mutableStateOf(initPhone) }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var phoneError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isBn) "প্রোফাইল সম্পাদনা করুন" else "Edit Profile") },
+        title = {
+            Text(
+                Strings.pick(
+                    language,
+                    en = "Edit Profile",
+                    bn = "প্রোফাইল সম্পাদনা করুন",
+                    hi = "प्रोफ़ाइल संपादित करें",
+                    de = "Profil bearbeiten",
+                    fr = "Modifier le profil",
+                    it = "Modifica profilo",
+                    es = "Editar perfil",
+                    ar = "تعديل الملف الشخصي"
+                )
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -750,15 +799,35 @@ private fun EditProfileDialog(
                 )
                 OutlinedTextField(
                     value = email,
-                    onValueChange = { email = it },
-                    label = { Text(if (isBn) "ইমেইল" else "Email") },
+                    onValueChange = {
+                        email = it.replace(" ", "")
+                        emailError = null
+                    },
+                    label = { Text(if (isBn) "ইমেইল ঠিকানা" else "Email Address") },
+                    placeholder = { Text("name@example.com") },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    ),
+                    isError = emailError != null,
+                    supportingText = emailError?.let { err -> { Text(err, color = ExpenseRed) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("edit_profile_email")
                 )
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text(if (isBn) "ফোন নম্বর" else "Phone Number") },
+                    onValueChange = { raw ->
+                        phone = raw.filter { ch -> ch.isDigit() || ch in "+- ()" }
+                        phoneError = null
+                    },
+                    label = { Text(Strings.phone(language)) },
+                    placeholder = { Text("+880 17XXXXXXXX") },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Done
+                    ),
+                    isError = phoneError != null,
+                    supportingText = phoneError?.let { err -> { Text(err, color = ExpenseRed) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("edit_profile_phone")
                 )
@@ -766,16 +835,65 @@ private fun EditProfileDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(fullName, username, email, phone) },
+                onClick = {
+                    val trimmedEmail = email.trim()
+                    val trimmedPhone = phone.trim()
+                    var valid = true
+                    if (trimmedEmail.isNotEmpty() && !UserProfile.isValidEmailAddress(trimmedEmail)) {
+                        emailError = if (UserProfile.isValidPhoneNumber(trimmedEmail)) {
+                            Strings.pick(
+                                language,
+                                en = "Enter an email address here, not a phone number",
+                                bn = "এখানে ফোন নম্বর নয়, সঠিক ইমেইল দিন",
+                                hi = "यहाँ फ़ोन नंबर नहीं, सही ईमेल दर्ज करें",
+                                de = "Bitte eine E-Mail-Adresse eingeben, keine Telefonnummer",
+                                fr = "Entrez une adresse e-mail ici, pas un numéro",
+                                it = "Inserisci un'email qui, non un numero di telefono",
+                                es = "Ingresa un correo aquí, no un número de teléfono",
+                                ar = "أدخل بريدًا إلكترونيًا هنا، وليس رقم هاتف"
+                            )
+                        } else {
+                            Strings.pick(
+                                language,
+                                en = "Enter a valid email address (e.g. name@example.com)",
+                                bn = "সঠিক ইমেইল ঠিকানা দিন (যেমন name@example.com)",
+                                hi = "सही ईमेल पता दर्ज करें (उदा. name@example.com)",
+                                de = "Gültige E-Mail-Adresse eingeben (z. B. name@example.com)",
+                                fr = "Entrez une adresse e-mail valide (ex. nom@exemple.com)",
+                                it = "Inserisci un'email valida (es. nome@esempio.com)",
+                                es = "Ingresa un correo válido (ej. nombre@ejemplo.com)",
+                                ar = "أدخل بريدًا إلكترونيًا صالحًا"
+                            )
+                        }
+                        valid = false
+                    }
+                    if (trimmedPhone.isNotEmpty() && !UserProfile.isValidPhoneNumber(trimmedPhone)) {
+                        phoneError = Strings.pick(
+                            language,
+                            en = "Enter a valid phone number (digits only)",
+                            bn = "সঠিক ফোন নম্বর দিন (শুধুমাত্র সংখ্যা)",
+                            hi = "सही फ़ोन नंबर दर्ज करें (केवल अंक)",
+                            de = "Gültige Telefonnummer eingeben (nur Ziffern)",
+                            fr = "Entrez un numéro de téléphone valide",
+                            it = "Inserisci un numero di telefono valido",
+                            es = "Ingresa un número de teléfono válido",
+                            ar = "أدخل رقم هاتف صالحًا"
+                        )
+                        valid = false
+                    }
+                    if (valid) {
+                        onSave(fullName, username, trimmedEmail, trimmedPhone)
+                    }
+                },
                 enabled = fullName.isNotBlank(),
                 modifier = Modifier.testTag("edit_profile_save")
             ) {
-                Text(if (isBn) "সংরক্ষণ করুন" else "Save")
+                Text(Strings.save(language))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (isBn) "বাতিল" else "Cancel")
+                Text(Strings.cancel(language))
             }
         }
     )

@@ -61,6 +61,7 @@ import com.example.ui.theme.LoanOrange
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 import com.example.util.Strings
+import com.example.util.UserProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -222,12 +223,15 @@ fun AddLoanDialog(
             // Phone
             OutlinedTextField(
                 value = phone,
-                onValueChange = { phone = it },
+                onValueChange = { raw ->
+                    phone = raw.filter { ch -> ch.isDigit() || ch in "+- ()" }
+                    errorMessage = null
+                },
                 label = { Text(Strings.phone(language)) },
                 placeholder = { Text("017XXXXXXXX") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("loan_phone_input")
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -358,6 +362,20 @@ fun AddLoanDialog(
                     if (isSubmitting) return@Button
                     if (personName.isBlank()) {
                         errorMessage = if (isBn) "ব্যক্তির নাম লিখুন" else "Enter person name"
+                        return@Button
+                    }
+                    if (phone.isNotBlank() && !UserProfile.isValidPhoneNumber(phone)) {
+                        errorMessage = Strings.pick(
+                            language,
+                            en = "Enter a valid phone number (digits only)",
+                            bn = "সঠিক ফোন নম্বর দিন (শুধুমাত্র সংখ্যা)",
+                            hi = "सही फ़ोन नंबर दर्ज करें",
+                            de = "Gültige Telefonnummer eingeben",
+                            fr = "Entrez un numéro de téléphone valide",
+                            it = "Inserisci un numero di telefono valido",
+                            es = "Ingresa un número de teléfono válido",
+                            ar = "أدخل رقم هاتف صالحًا"
+                        )
                         return@Button
                     }
                     val amountPoysha = Money.parseToPoysha(amountText)

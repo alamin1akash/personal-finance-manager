@@ -67,17 +67,48 @@ data class UserProfile(
             return runCatching {
                 val obj = JSONObject(raw)
                 val avatar = obj.optString("avatarPath", "").takeIf { it.isNotBlank() }
+                val (cleanEmail, cleanPhone) = sanitizeContactPair(
+                    rawEmail = obj.optString("email", ""),
+                    rawPhone = obj.optString("phone", "")
+                )
                 UserProfile(
                     userId = obj.optString("userId", fallbackUserId).ifBlank { fallbackUserId },
                     fullName = obj.optString("fullName", "My Finance User").ifBlank { "My Finance User" },
                     username = obj.optString("username", "myfinance").ifBlank { "myfinance" },
-                    email = obj.optString("email", ""),
-                    phone = obj.optString("phone", ""),
+                    email = cleanEmail,
+                    phone = cleanPhone,
                     avatarPath = avatar,
                     role = UserRoleBadge.fromId(obj.optString("role")),
                     createdAtEpochMs = obj.optLong("createdAtEpochMs", System.currentTimeMillis())
                 )
             }.getOrDefault(UserProfile(userId = fallbackUserId))
+        }
+
+        fun isValidEmailAddress(raw: String): Boolean {
+            val trimmed = raw.trim()
+            return trimmed.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
+        }
+
+        fun isValidPhoneNumber(raw: String): Boolean {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.contains("@") || trimmed.any { it.isLetter() }) return false
+            if (!trimmed.matches(Regex("^[+0-9\\s()\\-•*]+$"))) return false
+            val digitCount = trimmed.count { it.isDigit() }
+            return digitCount in 4..18
+        }
+
+        fun sanitizeContactPair(rawEmail: String, rawPhone: String): Pair<String, String> {
+            var email = rawEmail.trim()
+            var phone = rawPhone.trim()
+            if (phone.contains("@")) {
+                if (email.isBlank()) email = phone
+                phone = ""
+            }
+            if (email.isNotBlank() && !email.contains("@") && isValidPhoneNumber(email)) {
+                if (phone.isBlank()) phone = email
+                email = ""
+            }
+            return email to phone
         }
     }
 }
@@ -115,8 +146,7 @@ class UserProfileStore(private val context: Context) {
     fun getUserLanguage(userId: String = getActiveUserId()): AppLanguage {
         val safe = sanitizeUserId(userId)
         val raw = prefs.getString(langKey(safe), AppLanguage.EN.name)
-        return runCatching { AppLanguage.valueOf(raw ?: AppLanguage.EN.name) }
-            .getOrDefault(AppLanguage.EN)
+        return AppLanguage.fromCodeOrName(raw)
     }
 
     fun setUserLanguage(lang: AppLanguage, userId: String = getActiveUserId()) {
@@ -185,11 +215,16 @@ class UserProfileManager(val store: UserProfileStore) {
         store.setActiveUserId(safe)
         _activeUserId.value = safe
         val existing = store.loadProfile(safe)
+        val (cleanHintEmail, cleanHintPhone) = UserProfile.sanitizeContactPair(emailHint, phoneHint)
+        val (mergedEmail, mergedPhone) = UserProfile.sanitizeContactPair(
+            rawEmail = existing.email.ifBlank { cleanHintEmail },
+            rawPhone = existing.phone.ifBlank { cleanHintPhone }
+        )
         val merged = existing.copy(
             userId = safe,
             role = role,
-            email = existing.email.ifBlank { emailHint },
-            phone = existing.phone.ifBlank { phoneHint },
+            email = mergedEmail,
+            phone = mergedPhone,
             fullName = if (existing.fullName == "My Finance User" && displayNameHint.isNotBlank()) displayNameHint else existing.fullName
         )
         store.saveProfile(merged)
@@ -204,11 +239,12 @@ class UserProfileManager(val store: UserProfileStore) {
         phone: String,
         avatarPath: String? = _profile.value.avatarPath
     ): UserProfile {
+        val (cleanEmail, cleanPhone) = UserProfile.sanitizeContactPair(email, phone)
         val next = _profile.value.copy(
             fullName = fullName.trim().ifBlank { _profile.value.fullName },
             username = username.trim().removePrefix("@").ifBlank { _profile.value.username },
-            email = email.trim(),
-            phone = phone.trim(),
+            email = cleanEmail,
+            phone = cleanPhone,
             avatarPath = avatarPath
         )
         store.saveProfile(next)

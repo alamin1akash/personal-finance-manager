@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -20,10 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Loan
 import com.example.util.AppLanguage
 import com.example.util.Strings
+import com.example.util.UserProfile
 
 @Composable
 fun EditLoanDialog(
@@ -38,6 +41,7 @@ fun EditLoanDialog(
     var phone by remember { mutableStateOf(loan.phone) }
     var note by remember { mutableStateOf(loan.note) }
     var personNameError by remember { mutableStateOf<String?>(null) }
+    var phoneError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -74,9 +78,15 @@ fun EditLoanDialog(
                 // Phone number
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = it },
+                    onValueChange = { raw ->
+                        phone = raw.filter { ch -> ch.isDigit() || ch == '+' || ch == '-' || ch == ' ' || ch == '(' || ch == ')' }
+                        phoneError = null
+                    },
                     label = { Text(Strings.phone(language)) },
-                    placeholder = { Text(if (isBn) "০১৭১১XXXXXX" else "01711XXXXXX") },
+                    placeholder = { Text(if (isBn) "+8801711XXXXXX" else "+8801711XXXXXX") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    isError = phoneError != null,
+                    supportingText = phoneError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -101,10 +111,15 @@ fun EditLoanDialog(
                         personNameError = if (isBn) "ব্যক্তির নাম আবশ্যক" else "Person name is required"
                         return@Button
                     }
+                    val trimmedPhone = phone.trim()
+                    if (trimmedPhone.isNotEmpty() && !UserProfile.isValidPhoneNumber(trimmedPhone)) {
+                        phoneError = if (isBn) "সঠিক ফোন নম্বর লিখুন (ইমেইল নয়)" else "Enter a valid phone number"
+                        return@Button
+                    }
                     onSave(
                         loan.copy(
                             personName = personName.trim(),
-                            phone = phone.trim(),
+                            phone = trimmedPhone,
                             note = note.trim()
                         )
                     )

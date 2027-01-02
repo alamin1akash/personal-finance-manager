@@ -66,9 +66,11 @@ import com.example.util.Strings
 fun SecurityDialog(
     language: AppLanguage,
     isBiometricEnabled: Boolean,
+    canManageBackups: Boolean = true,
     onBiometricToggled: (Boolean) -> Unit,
     onLockNow: () -> Unit,
     onOpenBackupRestore: () -> Unit = {},
+    onSaveCredentialSecurity: ((String?, String?, (Result<com.example.security.CredentialVaultSummary>) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -83,6 +85,13 @@ fun SecurityDialog(
     var newPin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var pinDialogError by remember { mutableStateOf<String?>(null) }
+    var showCredentialVaultDialog by remember { mutableStateOf(false) }
+    var vaultSummary by remember {
+        mutableStateOf(com.example.security.CredentialSecurityHelper.loadSummary(context))
+    }
+    var credPasswordInput by remember { mutableStateOf("") }
+    var sshPublicKeyInput by remember { mutableStateOf("") }
+    var credDialogError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -366,29 +375,53 @@ fun SecurityDialog(
                         )
                     }
 
-                    // Encrypted Backup & Restore Button
+                    // SSH Key & Salted Password Hash Vault Button
                     OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenBackupRestore()
-                        },
+                        onClick = { showCredentialVaultDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("open_backup_restore_button"),
+                            .testTag("open_credential_vault_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Storage,
+                            imageVector = Icons.Default.Shield,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isBn) "এনক্রিপ্টেড ব্যাকআপ ও রিস্টোর" else "Encrypted Backup & Restore",
+                            text = if (isBn) "পাসওয়ার্ড হ্যাশ ও SSH কী ভল্ট" else "Password Hash & SSH Key Vault",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+
+                    // Encrypted Backup & Restore Button (Owner/Admin only)
+                    if (canManageBackups) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenBackupRestore()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_backup_restore_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Storage,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isBn) "এনক্রিপ্টেড ব্যাকআপ ও রিস্টোর" else "Encrypted Backup & Restore",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
 
                     // Lock App Now Button
@@ -526,6 +559,151 @@ fun SecurityDialog(
                         newPin = ""
                         confirmPin = ""
                         pinDialogError = null
+                    }
+                ) {
+                    Text(Strings.cancel(language))
+                }
+            }
+        )
+    }
+
+    if (showCredentialVaultDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showCredentialVaultDialog = false
+                credPasswordInput = ""
+                sshPublicKeyInput = ""
+                credDialogError = null
+            },
+            title = {
+                Text(if (isBn) "পাসওয়ার্ড হ্যাশ ও SSH কী" else "Password Hash & SSH Key")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isBn) {
+                            "নিরাপত্তার স্বার্থে পাসওয়ার্ড কখনো প্লেইনটেক্সটে সংরক্ষণ হয় না—শুধুমাত্র সল্টেড PBKDF2-HMAC-SHA256 / bcrypt হ্যাশ এবং SSH SHA-256 ফিঙ্গারপ্রিন্ট সংরক্ষিত হয়।"
+                        } else {
+                            "Plaintext passwords are never stored. Only salted PBKDF2-HMAC-SHA256 / bcrypt hashes and OpenSSH SHA-256 fingerprints are persisted."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (vaultSummary.hasCredentialVerifierHash) {
+                        Surface(
+                            color = IncomeGreen.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Hash: ${vaultSummary.credentialVerifierPreview}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IncomeGreen,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    if (vaultSummary.sshFingerprintSha256.isNotBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "${vaultSummary.sshKeyType}: ${vaultSummary.sshFingerprintSha256}",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = credPasswordInput,
+                        onValueChange = {
+                            credPasswordInput = it
+                            credDialogError = null
+                        },
+                        label = { Text(if (isBn) "পাসওয়ার্ড ভেরিফায়ার (হ্যাশ তৈরি)" else "Passphrase Verifier (hashed)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("cred_vault_password_input")
+                    )
+                    OutlinedTextField(
+                        value = sshPublicKeyInput,
+                        onValueChange = {
+                            sshPublicKeyInput = it
+                            credDialogError = null
+                        },
+                        label = { Text(if (isBn) "SSH পাবলিক কী (ssh-ed25519 / ssh-rsa)" else "SSH Public Key (ssh-ed25519 / ssh-rsa)") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("cred_vault_ssh_input")
+                    )
+                    if (!credDialogError.isNullOrBlank()) {
+                        Text(
+                            text = credDialogError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pw = credPasswordInput.takeIf { it.isNotBlank() }
+                        val ssh = sshPublicKeyInput.trim().takeIf { it.isNotBlank() }
+                        if (pw == null && ssh == null) {
+                            credDialogError = if (isBn) "কমপক্ষে একটি তথ্য দিন" else "Enter a passphrase or SSH public key"
+                            return@Button
+                        }
+                        val handler = onSaveCredentialSecurity
+                        if (handler != null) {
+                            handler(pw, ssh) { res ->
+                                res.onSuccess { updated ->
+                                    vaultSummary = updated
+                                    credPasswordInput = ""
+                                    sshPublicKeyInput = ""
+                                    showCredentialVaultDialog = false
+                                    Toast.makeText(
+                                        context,
+                                        if (isBn) "হ্যাশ ও SSH কী সংরক্ষিত" else "Hash & SSH fingerprint saved",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }.onFailure { err ->
+                                    credDialogError = err.message ?: "Save failed"
+                                }
+                            }
+                        } else {
+                            com.example.security.CredentialSecurityHelper.saveEncryptedCredentialMetadata(
+                                context = context,
+                                passwordForHash = pw,
+                                sshPublicKey = ssh
+                            ).onSuccess { updated ->
+                                vaultSummary = updated
+                                credPasswordInput = ""
+                                sshPublicKeyInput = ""
+                                showCredentialVaultDialog = false
+                                Toast.makeText(
+                                    context,
+                                    if (isBn) "হ্যাশ ও SSH কী সংরক্ষিত" else "Hash & SSH fingerprint saved",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }.onFailure { err ->
+                                credDialogError = err.message ?: "Save failed"
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("save_credential_vault_button")
+                ) {
+                    Text(Strings.save(language))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showCredentialVaultDialog = false
+                        credPasswordInput = ""
+                        sshPublicKeyInput = ""
+                        credDialogError = null
                     }
                 ) {
                     Text(Strings.cancel(language))

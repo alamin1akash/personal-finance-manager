@@ -167,6 +167,9 @@ enum class AppScreen {
     MANAGE_WALLETS
 }
 
+/**
+ * Primary single-activity entry point for My Finance.
+ */
 class MainActivity : FragmentActivity() {
 
     private val viewModel: FinanceViewModel by viewModels()
@@ -398,16 +401,43 @@ fun MainApp(
         else -> AppScreen.DASHBOARD
     }
 
+    // Promote cached member session cleanly to AdminConsole if server role was upgraded to SUPER_ADMIN
+    val promotedAdminSession by familyViewModel.promotedAdminSession.collectAsStateWithLifecycle()
+    LaunchedEffect(promotedAdminSession) {
+        val promoted = promotedAdminSession ?: return@LaunchedEffect
+        val (session, roleInfo) = promoted
+        adminViewModel.authManager.authorizeVerifiedSession(session, roleInfo)
+        val promotedContact = session.phoneMasked.trim()
+        profileManager.switchUser(
+            userId = session.userId,
+            role = UserRoleBadge.ADMIN,
+            emailHint = if (promotedContact.contains("@")) promotedContact else "",
+            phoneHint = if (!promotedContact.contains("@") && com.example.util.UserProfile.isValidPhoneNumber(promotedContact)) promotedContact else "",
+            displayNameHint = "Admin"
+        )
+        themeManager.switchUser(session.userId)
+        viewModel.switchUserPreferences(session.userId)
+        currentScreen = AppScreen.ADMIN_CONSOLE
+        familyViewModel.consumePromotedAdminSession()
+    }
+
+    val canConfigureAutoSync = com.example.util.RoleAccessPolicy.canConfigureAutoSync(verifiedRole)
+    val canManageBackups = com.example.util.RoleAccessPolicy.canManageSecurityBackups(verifiedRole)
+    val canManageWallets = com.example.util.RoleAccessPolicy.canManageWallets(verifiedRole)
+    val canCustomizeStudio = com.example.util.RoleAccessPolicy.canCustomizeStudio(verifiedRole)
+
     // Keep per-user Theme, Profile, and Language strictly isolated when cloud user signs in
     LaunchedEffect(authState, verifiedRole) {
         if (authState is AuthUiState.SignedIn) {
             val signedIn = authState as AuthUiState.SignedIn
             val role = verifiedRole?.let { badgeForRole(it) }
                 ?: if (familyGroups.isNotEmpty()) UserRoleBadge.FAMILY else UserRoleBadge.MEMBER
+            val signedInContact = signedIn.phoneMasked.trim()
             profileManager.switchUser(
                 userId = signedIn.userId,
                 role = role,
-                phoneHint = signedIn.phoneMasked
+                emailHint = if (signedInContact.contains("@")) signedInContact else "",
+                phoneHint = if (!signedInContact.contains("@") && com.example.util.UserProfile.isValidPhoneNumber(signedInContact)) signedInContact else ""
             )
             themeManager.switchUser(signedIn.userId)
             viewModel.switchUserPreferences(signedIn.userId)
@@ -515,13 +545,13 @@ fun MainApp(
                         Text(
                             text = when (currentScreen) {
                                 AppScreen.LOANS -> Strings.loansAndDebts(language)
-                                AppScreen.FAMILY -> if (isBn) "ফ্যামিলি হাব" else "Family Hub"
+                                AppScreen.FAMILY -> Strings.pick(language, en = "Family Hub", bn = "ফ্যামিলি হাব", hi = "फ़ैमिली हब", de = "Familien-Hub", fr = "Espace famille", it = "Hub Famiglia", es = "Centro familiar", ar = "مركز العائلة")
                                 AppScreen.BUDGETS_AND_REPORTS -> Strings.reports(language)
-                                AppScreen.RECURRING_BILLS -> if (isBn) "বিল ও EMI রিমাইন্ডার" else "Recurring Bills"
-                                AppScreen.MANAGE_WALLETS -> if (isBn) "ওয়ালেট ব্যবস্থাপনা" else "Manage Wallets"
-                                AppScreen.THEME_STUDIO -> if (isBn) "থিম স্টুডিও" else "Theme Studio"
-                                AppScreen.MY_CARD_DESIGNER -> if (isBn) "মাই কার্ড ডিজাইনার" else "My Card Designer"
-                                AppScreen.PROFILE -> if (isBn) "প্রোফাইল" else "Profile"
+                                AppScreen.RECURRING_BILLS -> Strings.pick(language, en = "Recurring Bills", bn = "বিল ও EMI রিমাইন্ডার", hi = "आवर्ती बिल", de = "Wiederkehrende Rechnungen", fr = "Factures récurrentes", it = "Bollette ricorrenti", es = "Facturas recurrentes", ar = "الفواتير المتكررة")
+                                AppScreen.MANAGE_WALLETS -> Strings.pick(language, en = "Manage Wallets", bn = "ওয়ালেট ব্যবস্থাপনা", hi = "वॉलेट प्रबंधन", de = "Wallets verwalten", fr = "Gérer les portefeuilles", it = "Gestisci portafogli", es = "Gestionar carteras", ar = "إدارة المحافظ")
+                                AppScreen.THEME_STUDIO -> Strings.pick(language, en = "Theme Studio", bn = "থিম স্টুডিও", hi = "थीम स्टूडियो", de = "Theme-Studio", fr = "Studio de thème", it = "Studio temi", es = "Estudio de temas", ar = "استوديو السمات")
+                                AppScreen.MY_CARD_DESIGNER -> Strings.pick(language, en = "My Card Designer", bn = "মাই কার্ড ডিজাইনার", hi = "कार्ड डिज़ाइनर", de = "Karten-Designer", fr = "Créateur de cartes", it = "Designer carte", es = "Diseñador de tarjetas", ar = "مصمم البطاقات")
+                                AppScreen.PROFILE -> Strings.pick(language, en = "Profile", bn = "প্রোফাইল", hi = "प्रोफ़ाइल", de = "Profil", fr = "Profil", it = "Profilo", es = "Perfil", ar = "الملف الشخصي")
                                 else -> Strings.appName(language)
                             },
                             style = MaterialTheme.typography.titleMedium,
@@ -531,33 +561,35 @@ fun MainApp(
                     }
                 },
                 actions = {
-                    // Auto-Sync Hub button with live pending badge
-                    IconButton(
-                        onClick = { showAutoSyncDialog = true },
-                        modifier = Modifier.testTag("auto_sync_button")
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (pendingCount > 0) {
-                                    Badge {
-                                        Text(
-                                            text = if (pendingCount > 9) "9+" else pendingCount.toString(),
-                                            fontSize = 10.sp
-                                        )
+                    if (canConfigureAutoSync) {
+                        // Auto-Sync Hub button with live pending badge (restricted to Owner/Admin)
+                        IconButton(
+                            onClick = { showAutoSyncDialog = true },
+                            modifier = Modifier.testTag("auto_sync_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (pendingCount > 0) {
+                                        Badge {
+                                            Text(
+                                                text = if (pendingCount > 9) "9+" else pendingCount.toString(),
+                                                fontSize = 10.sp
+                                            )
+                                        }
                                     }
                                 }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsActive,
+                                    contentDescription = Strings.autoSyncTitle(language),
+                                    tint = when {
+                                        pendingCount > 0 -> MaterialTheme.colorScheme.primary
+                                        isListenerGranted && AutoSyncManager.isEnabled(context) -> IncomeGreen
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.NotificationsActive,
-                                contentDescription = Strings.autoSyncTitle(language),
-                                tint = when {
-                                    pendingCount > 0 -> MaterialTheme.colorScheme.primary
-                                    isListenerGranted && AutoSyncManager.isEnabled(context) -> IncomeGreen
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(22.dp)
-                            )
                         }
                     }
 
@@ -568,8 +600,9 @@ fun MainApp(
                             .clip(RoundedCornerShape(20.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable {
-                                viewModel.toggleLanguage()
-                                toast?.show(if (isBn) "Language: English" else "ভাষা: বাংলা")
+                                val nextLang = AppLanguage.entries[(language.ordinal + 1) % AppLanguage.entries.size]
+                                viewModel.setLanguage(nextLang)
+                                toast?.show(nextLang.nativeName)
                             }
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                             .testTag("language_toggle_button")
@@ -577,13 +610,13 @@ fun MainApp(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Language,
-                                contentDescription = "Language Switch",
+                                contentDescription = Strings.language(language),
                                 modifier = Modifier.size(15.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = if (isBn) "EN" else "বাং",
+                                text = language.shortBadge,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -656,16 +689,27 @@ fun MainApp(
                     modifier = Modifier.testTag("nav_dashboard")
                 )
                 val familySelected = currentScreen == AppScreen.FAMILY
+                val familyNavLabel = Strings.pick(
+                    language,
+                    en = "Family",
+                    bn = "ফ্যামিলি",
+                    hi = "परिवार",
+                    de = "Familie",
+                    fr = "Famille",
+                    it = "Famiglia",
+                    es = "Familia",
+                    ar = "العائلة"
+                )
                 NavigationBarItem(
                     selected = familySelected,
                     onClick = { currentScreen = AppScreen.FAMILY },
                     icon = {
                         Icon(
                             imageVector = if (familySelected) Icons.Default.Group else Icons.Outlined.Group,
-                            contentDescription = if (isBn) "ফ্যামিলি" else "Family"
+                            contentDescription = familyNavLabel
                         )
                     },
-                    label = { Text(if (isBn) "ফ্যামিলি" else "Family", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(familyNavLabel, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.testTag("nav_family")
                 )
                 val settingsSelected = currentScreen == AppScreen.SETTINGS ||
@@ -716,12 +760,15 @@ fun MainApp(
                         familyViewModel = familyViewModel,
                         language = language,
                         onToggleLanguage = { viewModel.toggleLanguage() },
+                        onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
                         onRoleSignedIn = { session, roleInfo ->
                             familyViewModel.applyUnifiedLogin(session, roleInfo)
+                            val signedContact = session.phoneMasked.trim()
                             profileManager.switchUser(
                                 userId = session.userId,
                                 role = badgeForRole(roleInfo.role),
-                                emailHint = session.phoneMasked,
+                                emailHint = if (signedContact.contains("@")) signedContact else "",
+                                phoneHint = if (!signedContact.contains("@") && com.example.util.UserProfile.isValidPhoneNumber(signedContact)) signedContact else "",
                                 displayNameHint = if (roleInfo.role == AppAccessRole.SUPER_ADMIN) "Admin" else ""
                             )
                             themeManager.switchUser(session.userId)
@@ -733,13 +780,21 @@ fun MainApp(
                         }
                     )
 
-                    AppScreen.ADMIN_CONSOLE -> AdminConsoleScreen(
-                        adminViewModel = adminViewModel,
-                        language = language,
-                        onExitToWelcome = { currentScreen = AppScreen.WELCOME },
-                        themeManager = themeManager,
-                        brandingManager = brandingManager
-                    )
+                    AppScreen.ADMIN_CONSOLE -> {
+                        if (adminAuthState is AdminAuthState.Authorized ||
+                            com.example.util.RoleAccessPolicy.canAccessAdminConsole(verifiedRole)
+                        ) {
+                            AdminConsoleScreen(
+                                adminViewModel = adminViewModel,
+                                language = language,
+                                onExitToWelcome = { currentScreen = AppScreen.WELCOME },
+                                themeManager = themeManager,
+                                brandingManager = brandingManager
+                            )
+                        } else {
+                            LaunchedEffect(Unit) { currentScreen = AppScreen.WELCOME }
+                        }
+                    }
 
                     AppScreen.DASHBOARD -> DashboardScreen(
                         totalBalance = totalBalance,
@@ -764,8 +819,8 @@ fun MainApp(
                         onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
                         onEditTransaction = { transactionToEdit = it.transaction },
                         onAccountClick = { account -> accountToViewDetails = account },
-                        pendingAutoSyncCount = pendingCount,
-                        onAutoSyncClick = { showAutoSyncDialog = true },
+                        pendingAutoSyncCount = if (canConfigureAutoSync) pendingCount else 0,
+                        onAutoSyncClick = { if (canConfigureAutoSync) showAutoSyncDialog = true },
                         upcomingBillsCount = upcomingBillsCount,
                         onOpenRecurringBills = { currentScreen = AppScreen.RECURRING_BILLS },
                         hideBalances = hideBalances,
@@ -784,8 +839,8 @@ fun MainApp(
                         onAddTransactionClick = { showAddTxType = TransactionType.EXPENSE },
                         onDeleteTransaction = { viewModel.deleteTransaction(it.transaction) },
                         onEditTransaction = { transactionToEdit = it.transaction },
-                        pendingAutoSyncCount = pendingCount,
-                        onReviewInboxClick = { showAutoSyncDialog = true }
+                        pendingAutoSyncCount = if (canConfigureAutoSync) pendingCount else 0,
+                        onReviewInboxClick = { if (canConfigureAutoSync) showAutoSyncDialog = true }
                     )
 
                     AppScreen.ACCOUNTS -> AccountsScreen(
@@ -860,7 +915,7 @@ fun MainApp(
                         },
                         onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
                         onToggleHideBalances = { viewModel.toggleHideBalances() },
-                        onOpenManageWallets = { currentScreen = AppScreen.MANAGE_WALLETS },
+                        onOpenManageWallets = { if (canManageWallets) currentScreen = AppScreen.MANAGE_WALLETS },
                         onOpenLoans = { currentScreen = AppScreen.LOANS },
                         onOpenReports = {
                             reportsInitialSubTab = 0
@@ -872,13 +927,13 @@ fun MainApp(
                         },
                         onOpenRecurringBills = { currentScreen = AppScreen.RECURRING_BILLS },
                         onOpenAppUpdates = { showAppUpdateDialog = true },
-                        onOpenReviewInbox = { showAutoSyncDialog = true },
+                        onOpenReviewInbox = { if (canConfigureAutoSync) showAutoSyncDialog = true },
                         onOpenFamily = {
                             familyInitialTab = 0
                             currentScreen = AppScreen.FAMILY
                         },
                         onOpenSecurity = { showSecurityDialog = true },
-                        onOpenBackupRestore = { showBackupRestoreDialog = true },
+                        onOpenBackupRestore = { if (canManageBackups) showBackupRestoreDialog = true },
                         onOpenWelcome = {
                             currentScreen = if (adminAuthState is AdminAuthState.Authorized) {
                                 AppScreen.ADMIN_CONSOLE
@@ -886,57 +941,78 @@ fun MainApp(
                                 AppScreen.WELCOME
                             }
                         },
-                        onOpenThemeStudio = { currentScreen = AppScreen.THEME_STUDIO },
-                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER },
+                        onOpenThemeStudio = { if (canCustomizeStudio) currentScreen = AppScreen.THEME_STUDIO },
+                        onOpenCardDesigner = { if (canCustomizeStudio) currentScreen = AppScreen.MY_CARD_DESIGNER },
                         profile = activeProfile,
                         isSignedIn = authState is AuthUiState.SignedIn,
                         isSuperAdmin = adminAuthState is AdminAuthState.Authorized,
+                        verifiedRole = verifiedRole,
                         onOpenProfile = { currentScreen = AppScreen.PROFILE },
                         onLogoutConfirmed = { handleLogout() }
                     )
 
-                    AppScreen.MANAGE_WALLETS -> ManageWalletsScreen(
-                        accounts = accounts,
-                        archivedAccounts = archivedAccounts,
-                        accountBalances = accountBalances,
-                        language = language,
-                        onAddWalletClick = { showAddAccountDialog = true },
-                        onEditWalletClick = { accountToEdit = it },
-                        onArchiveWallet = { viewModel.archiveAccount(it) },
-                        onRestoreWallet = { viewModel.restoreAccount(it) },
-                        onDeleteWallet = { viewModel.deleteAccount(it) },
-                        countLinkedRecords = { id -> viewModel.countLinkedRecordsForAccount(id) }
-                    )
+                    AppScreen.MANAGE_WALLETS -> {
+                        if (canManageWallets) {
+                            ManageWalletsScreen(
+                                accounts = accounts,
+                                archivedAccounts = archivedAccounts,
+                                accountBalances = accountBalances,
+                                language = language,
+                                onAddWalletClick = { showAddAccountDialog = true },
+                                onEditWalletClick = { accountToEdit = it },
+                                onArchiveWallet = { viewModel.archiveAccount(it) },
+                                onRestoreWallet = { viewModel.restoreAccount(it) },
+                                onDeleteWallet = { viewModel.deleteAccount(it) },
+                                countLinkedRecords = { id -> viewModel.countLinkedRecordsForAccount(id) }
+                            )
+                        } else {
+                            LaunchedEffect(Unit) { currentScreen = AppScreen.DASHBOARD }
+                        }
+                    }
 
                     AppScreen.PROFILE -> ProfileScreen(
                         profileManager = profileManager,
                         accounts = accounts,
                         familyGroupName = familyGroups.firstOrNull()?.name,
                         language = language,
+                        verifiedRole = verifiedRole,
                         onToggleLanguage = { viewModel.toggleLanguage() },
-                        onOpenThemeStudio = { currentScreen = AppScreen.THEME_STUDIO },
-                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER },
+                        onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
+                        onOpenThemeStudio = { if (canCustomizeStudio) currentScreen = AppScreen.THEME_STUDIO },
+                        onOpenCardDesigner = { if (canCustomizeStudio) currentScreen = AppScreen.MY_CARD_DESIGNER },
                         onOpenSecurity = { showSecurityDialog = true },
                         onLogoutConfirmed = { handleLogout() }
                     )
 
-                    AppScreen.THEME_STUDIO -> ThemeStudioScreen(
-                        themeManager = themeManager,
-                        totalBalance = totalBalance,
-                        language = language,
-                        onApplyAppMode = { mode -> viewModel.setThemeMode(mode) },
-                        onOpenCardDesigner = { currentScreen = AppScreen.MY_CARD_DESIGNER },
-                        onThemeSaved = { familyViewModel.pushUserThemeToCloud(themeManager) }
-                    )
+                    AppScreen.THEME_STUDIO -> {
+                        if (canCustomizeStudio) {
+                            ThemeStudioScreen(
+                                themeManager = themeManager,
+                                totalBalance = totalBalance,
+                                language = language,
+                                onApplyAppMode = { mode -> viewModel.setThemeMode(mode) },
+                                onOpenCardDesigner = { if (canCustomizeStudio) currentScreen = AppScreen.MY_CARD_DESIGNER },
+                                onThemeSaved = { familyViewModel.pushUserThemeToCloud(themeManager) }
+                            )
+                        } else {
+                            LaunchedEffect(Unit) { currentScreen = AppScreen.DASHBOARD }
+                        }
+                    }
 
-                    AppScreen.MY_CARD_DESIGNER -> MyCardDesignerScreen(
-                        accounts = accounts,
-                        accountBalances = accountBalances,
-                        hideBalances = hideBalances,
-                        themeManager = themeManager,
-                        language = language,
-                        onCardStyleSaved = { familyViewModel.pushUserThemeToCloud(themeManager) }
-                    )
+                    AppScreen.MY_CARD_DESIGNER -> {
+                        if (canCustomizeStudio) {
+                            MyCardDesignerScreen(
+                                accounts = accounts,
+                                accountBalances = accountBalances,
+                                hideBalances = hideBalances,
+                                themeManager = themeManager,
+                                language = language,
+                                onCardStyleSaved = { familyViewModel.pushUserThemeToCloud(themeManager) }
+                            )
+                        } else {
+                            LaunchedEffect(Unit) { currentScreen = AppScreen.DASHBOARD }
+                        }
+                    }
 
                     AppScreen.FAMILY -> FamilyHubScreen(
                         familyViewModel = familyViewModel,
@@ -952,10 +1028,12 @@ fun MainApp(
                         onUnifiedSignIn = { email, password ->
                             adminViewModel.signInUnified(email, password) { session, roleInfo ->
                                 familyViewModel.applyUnifiedLogin(session, roleInfo)
+                                val hubContact = session.phoneMasked.trim()
                                 profileManager.switchUser(
                                     userId = session.userId,
                                     role = badgeForRole(roleInfo.role),
-                                    emailHint = session.phoneMasked,
+                                    emailHint = if (hubContact.contains("@")) hubContact else "",
+                                    phoneHint = if (!hubContact.contains("@") && com.example.util.UserProfile.isValidPhoneNumber(hubContact)) hubContact else "",
                                     displayNameHint = if (roleInfo.role == AppAccessRole.SUPER_ADMIN) "Admin" else ""
                                 )
                                 themeManager.switchUser(session.userId)
@@ -1196,9 +1274,13 @@ fun MainApp(
             allLoans = loans,
             allLoanPayments = allLoanPayments,
             customCardStyle = themeManager.resolveForAccount(account.id).effectiveCardStyle,
-            onCustomizeCardStyle = {
-                accountToViewDetails = null
-                currentScreen = AppScreen.MY_CARD_DESIGNER
+            onCustomizeCardStyle = if (canCustomizeStudio) {
+                {
+                    accountToViewDetails = null
+                    currentScreen = AppScreen.MY_CARD_DESIGNER
+                }
+            } else {
+                null
             },
             onArchiveAccount = { acc ->
                 viewModel.archiveAccount(acc)
@@ -1293,6 +1375,7 @@ fun MainApp(
         SecurityDialog(
             language = language,
             isBiometricEnabled = isBiometricEnabled,
+            canManageBackups = canManageBackups,
             onBiometricToggled = { enabled ->
                 isBiometricEnabled = enabled
                 toast?.show(
@@ -1307,14 +1390,17 @@ fun MainApp(
                 isAppLocked = true
             },
             onOpenBackupRestore = {
-                showBackupRestoreDialog = true
+                if (canManageBackups) showBackupRestoreDialog = true
+            },
+            onSaveCredentialSecurity = { pw, ssh, onResult ->
+                familyViewModel.saveCredentialSecurity(pw, ssh, onResult)
             },
             onDismiss = { showSecurityDialog = false }
         )
     }
 
     // Encrypted Local Backup & Restore Dialog
-    if (showBackupRestoreDialog) {
+    if (showBackupRestoreDialog && canManageBackups) {
         BackupRestoreDialog(
             language = language,
             onCreateSnapshot = { viewModel.getBackupSnapshot() },
@@ -1335,7 +1421,7 @@ fun MainApp(
     }
 
     // Auto-Sync Hub (Real-time Bank/MFS Notification Sync)
-    if (showAutoSyncDialog) {
+    if (showAutoSyncDialog && canConfigureAutoSync) {
         AutoSyncDialog(
             language = language,
             isListenerGranted = isListenerGranted,

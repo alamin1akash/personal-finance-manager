@@ -112,10 +112,12 @@ import com.example.ui.AdminViewModel
 import com.example.ui.FamilySyncViewModel
 import com.example.ui.components.BrandLogoView
 import com.example.ui.components.LocalSuccessToast
+import com.example.ui.dialogs.LanguagePickerDialog
 import com.example.util.AppLanguage
 import com.example.util.BiometricAuthManager
 import com.example.util.BiometricCapability
 import com.example.util.Strings
+import com.example.util.UserProfile
 
 // Fixed obsidian-emerald vault palette so the Login Screen has a signature identity
 // independent of in-app theme pickers.
@@ -146,6 +148,7 @@ fun WelcomeAccessScreen(
     familyViewModel: FamilySyncViewModel,
     language: AppLanguage,
     onToggleLanguage: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = { onToggleLanguage() },
     onRoleSignedIn: (CloudSession, VerifiedRoleInfo) -> Unit,
     onResumeActiveSession: () -> Unit,
     modifier: Modifier = Modifier
@@ -166,6 +169,8 @@ fun WelcomeAccessScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var contentVisible by remember { mutableStateOf(false) }
+    var showLanguagePickerDialog by remember { mutableStateOf(false) }
+    var emailValidationError by remember { mutableStateOf<String?>(null) }
     val scrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
@@ -325,7 +330,17 @@ fun WelcomeAccessScreen(
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = if (isBn) "নিরাপদ প্রবেশ" else "ENCRYPTED ACCESS",
+                            text = Strings.pick(
+                                language,
+                                en = "ENCRYPTED ACCESS",
+                                bn = "নিরাপদ প্রবেশ",
+                                hi = "एन्क्रिप्टेड एक्सेस",
+                                de = "VERSCHLÜSSELT",
+                                fr = "ACCÈS CHIFFRÉ",
+                                it = "ACCESSO CIFRATO",
+                                es = "ACCESO CIFRADO",
+                                ar = "وصول مشفر"
+                            ),
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -343,7 +358,7 @@ fun WelcomeAccessScreen(
                             color = Color.White.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(99.dp)
                         )
-                        .clickable(onClick = onToggleLanguage)
+                        .clickable { showLanguagePickerDialog = true }
                         .testTag("welcome_language_toggle"),
                     color = Color.White.copy(alpha = 0.07f)
                 ) {
@@ -353,13 +368,13 @@ fun WelcomeAccessScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Language,
-                            contentDescription = "Language",
+                            contentDescription = Strings.language(language),
                             tint = VaultMint,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isBn) "EN" else "বাং",
+                            text = language.shortBadge,
                             color = VaultTextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -417,7 +432,17 @@ fun WelcomeAccessScreen(
                         }
 
                         Text(
-                            text = if (isBn) "ব্যক্তিগত ও পারিবারিক ভল্ট" else "PRIVATE & FAMILY VAULT",
+                            text = Strings.pick(
+                                language,
+                                en = "PRIVATE & FAMILY VAULT",
+                                bn = "ব্যক্তিগত ও পারিবারিক ভল্ট",
+                                hi = "निजी और पारिवारिक वॉल्ट",
+                                de = "PRIVAT- & FAMILIENTRESOR",
+                                fr = "COFFRE PRIVÉ & FAMILIAL",
+                                it = "CASSAFORTE PRIVATA E FAMILIARE",
+                                es = "BÓVEDA PRIVADA Y FAMILIAR",
+                                ar = "خزنة شخصية وعائلية"
+                            ),
                             color = VaultMint.copy(alpha = 0.90f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -434,11 +459,17 @@ fun WelcomeAccessScreen(
                         )
 
                         Text(
-                            text = if (isBn) {
-                                "সাইন ইন করলেই আপনার রোল অনুযায়ী ড্যাশবোর্ড খুলবে"
-                            } else {
-                                "Sign in to open your role-verified dashboard"
-                            },
+                            text = Strings.pick(
+                                language,
+                                en = "Sign in to open your role-verified dashboard",
+                                bn = "সাইন ইন করলেই আপনার রোল অনুযায়ী ড্যাশবোর্ড খুলবে",
+                                hi = "अपना सत्यापित डैशबोर्ड खोलने के लिए साइन इन करें",
+                                de = "Melden Sie sich an, um Ihr Dashboard zu öffnen",
+                                fr = "Connectez-vous pour ouvrir votre tableau de bord",
+                                it = "Accedi per aprire la tua dashboard verificata",
+                                es = "Inicia sesión para abrir tu panel verificado",
+                                ar = "سجل الدخول لفتح لوحة التحكم الخاصة بك"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = VaultTextMuted,
                             textAlign = TextAlign.Center
@@ -492,13 +523,33 @@ fun WelcomeAccessScreen(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = if (isBn) "অ্যাকাউন্ট লগইন" else "Sign In",
+                                        text = Strings.pick(
+                                            language,
+                                            en = "Sign In",
+                                            bn = "অ্যাকাউন্ট লগইন",
+                                            hi = "साइन इन",
+                                            de = "Anmelden",
+                                            fr = "Connexion",
+                                            it = "Accedi",
+                                            es = "Iniciar sesión",
+                                            ar = "تسجيل الدخول"
+                                        ),
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = VaultTextPrimary
                                     )
                                     Text(
-                                        text = if (isBn) "আপনার ইমেইল ও পাসওয়ার্ড লিখুন" else "Enter your assigned credentials",
+                                        text = Strings.pick(
+                                            language,
+                                            en = "Enter your assigned credentials",
+                                            bn = "আপনার ইমেইল ও পাসওয়ার্ড লিখুন",
+                                            hi = "अपना ईमेल और पासवर्ड दर्ज करें",
+                                            de = "Zugangsdaten eingeben",
+                                            fr = "Entrez vos identifiants",
+                                            it = "Inserisci le tue credenziali",
+                                            es = "Ingresa tus credenciales",
+                                            ar = "أدخل بيانات اعتمادك"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = VaultTextMuted
                                     )
@@ -558,13 +609,68 @@ fun WelcomeAccessScreen(
                                 unfocusedContainerColor = Color.White.copy(alpha = 0.03f)
                             )
 
+                            fun validateAndSignIn() {
+                                val trimmedEmail = email.trim()
+                                if (!UserProfile.isValidEmailAddress(trimmedEmail)) {
+                                    emailValidationError = if (UserProfile.isValidPhoneNumber(trimmedEmail)) {
+                                        Strings.pick(
+                                            language,
+                                            en = "Enter an email address here, not a phone number",
+                                            bn = "এখানে ফোন নম্বর নয়, আপনার ইমেইল ঠিকানা লিখুন",
+                                            hi = "यहाँ फ़ोन नंबर नहीं, अपना ईमेल दर्ज करें",
+                                            de = "Bitte eine E-Mail-Adresse eingeben, keine Telefonnummer",
+                                            fr = "Entrez une adresse e-mail ici, pas un numéro",
+                                            it = "Inserisci un'email qui, non un numero di telefono",
+                                            es = "Ingresa un correo aquí, no un teléfono",
+                                            ar = "أدخل بريدًا إلكترونيًا هنا، وليس رقم هاتف"
+                                        )
+                                    } else {
+                                        Strings.pick(
+                                            language,
+                                            en = "Please enter a valid email address (e.g. name@example.com)",
+                                            bn = "সঠিক ইমেইল ঠিকানা লিখুন (যেমন name@example.com)",
+                                            hi = "कृपया सही ईमेल पता दर्ज करें",
+                                            de = "Bitte gültige E-Mail-Adresse eingeben",
+                                            fr = "Veuillez entrer une adresse e-mail valide",
+                                            it = "Inserisci un indirizzo e-mail valido",
+                                            es = "Ingresa un correo electrónico válido",
+                                            ar = "يرجى إدخال بريد إلكتروني صالح"
+                                        )
+                                    }
+                                    return
+                                }
+                                emailValidationError = null
+                                adminViewModel.signInUnified(trimmedEmail, password) { session, roleInfo ->
+                                    password = ""
+                                    toast?.show(if (isBn) "সফলভাবে লগইন হয়েছে" else "Signed in successfully")
+                                    onRoleSignedIn(session, roleInfo)
+                                }
+                            }
+
                             OutlinedTextField(
                                 value = email,
                                 onValueChange = {
-                                    email = it
+                                    email = it.replace(" ", "")
+                                    emailValidationError = null
                                     if (loginError != null) adminViewModel.clearLoginError()
                                 },
-                                label = { Text(if (isBn) "ইমেইল ঠিকানা" else "Email Address") },
+                                label = {
+                                    Text(
+                                        Strings.pick(
+                                            language,
+                                            en = "Email Address",
+                                            bn = "ইমেইল ঠিকানা",
+                                            hi = "ईमेल पता",
+                                            de = "E-Mail-Adresse",
+                                            fr = "Adresse e-mail",
+                                            it = "Indirizzo e-mail",
+                                            es = "Correo electrónico",
+                                            ar = "البريد الإلكتروني"
+                                        )
+                                    )
+                                },
+                                placeholder = { Text("name@example.com") },
+                                isError = emailValidationError != null,
                                 leadingIcon = {
                                     Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(19.dp))
                                 },
@@ -598,7 +704,21 @@ fun WelcomeAccessScreen(
                                     password = it
                                     if (loginError != null) adminViewModel.clearLoginError()
                                 },
-                                label = { Text(if (isBn) "পাসওয়ার্ড" else "Password") },
+                                label = {
+                                    Text(
+                                        Strings.pick(
+                                            language,
+                                            en = "Password",
+                                            bn = "পাসওয়ার্ড",
+                                            hi = "पासवर्ड",
+                                            de = "Passwort",
+                                            fr = "Mot de passe",
+                                            it = "Password",
+                                            es = "Contraseña",
+                                            ar = "كلمة المرور"
+                                        )
+                                    )
+                                },
                                 leadingIcon = {
                                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(19.dp))
                                 },
@@ -610,11 +730,7 @@ fun WelcomeAccessScreen(
                                     onDone = {
                                         focusManager.clearFocus()
                                         if (!isLoading && isBackendConfigured && email.isNotBlank() && password.length >= 6) {
-                                            adminViewModel.signInUnified(email, password) { session, roleInfo ->
-                                                password = ""
-                                                toast?.show(if (isBn) "সফলভাবে লগইন হয়েছে" else "Signed in successfully")
-                                                onRoleSignedIn(session, roleInfo)
-                                            }
+                                            validateAndSignIn()
                                         }
                                     }
                                 ),
@@ -644,6 +760,7 @@ fun WelcomeAccessScreen(
                                     .testTag("login_password_input")
                             )
 
+                            val displayLoginError = emailValidationError ?: loginError
                             if (!isBackendConfigured) {
                                 Surface(
                                     color = VaultError.copy(alpha = 0.12f),
@@ -663,7 +780,7 @@ fun WelcomeAccessScreen(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                                     )
                                 }
-                            } else if (!loginError.isNullOrBlank()) {
+                            } else if (!displayLoginError.isNullOrBlank()) {
                                 Surface(
                                     color = VaultError.copy(alpha = 0.12f),
                                     shape = RoundedCornerShape(12.dp),
@@ -672,7 +789,7 @@ fun WelcomeAccessScreen(
                                         .border(1.dp, VaultError.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
                                 ) {
                                     Text(
-                                        text = loginError.orEmpty(),
+                                        text = displayLoginError,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = VaultError,
                                         modifier = Modifier
@@ -705,13 +822,7 @@ fun WelcomeAccessScreen(
                                     )
                             ) {
                                 Button(
-                                    onClick = {
-                                        adminViewModel.signInUnified(email, password) { session, roleInfo ->
-                                            password = ""
-                                            toast?.show(if (isBn) "সফলভাবে লগইন হয়েছে" else "Signed in successfully")
-                                            onRoleSignedIn(session, roleInfo)
-                                        }
-                                    },
+                                    onClick = { validateAndSignIn() },
                                     enabled = canSubmit,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = Color.Transparent,
@@ -734,7 +845,17 @@ fun WelcomeAccessScreen(
                                         Spacer(modifier = Modifier.width(10.dp))
                                     }
                                     Text(
-                                        text = if (isBn) "ভল্টে প্রবেশ করুন" else "Sign In",
+                                        text = Strings.pick(
+                                            language,
+                                            en = "Sign In",
+                                            bn = "ভল্টে প্রবেশ করুন",
+                                            hi = "साइन इन करें",
+                                            de = "Anmelden",
+                                            fr = "Se connecter",
+                                            it = "Accedi",
+                                            es = "Iniciar sesión",
+                                            ar = "تسجيل الدخول"
+                                        ),
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = 0.3.sp
@@ -907,6 +1028,17 @@ fun WelcomeAccessScreen(
                 )
             }
             }
+        }
+
+        if (showLanguagePickerDialog) {
+            LanguagePickerDialog(
+                selectedLanguage = language,
+                onSelectLanguage = { selected ->
+                    onSelectLanguage(selected)
+                    toast?.show(selected.nativeName)
+                },
+                onDismiss = { showLanguagePickerDialog = false }
+            )
         }
     }
 }

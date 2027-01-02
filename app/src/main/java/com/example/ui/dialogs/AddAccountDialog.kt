@@ -51,6 +51,7 @@ import com.example.util.Strings
 @Composable
 fun AddAccountDialog(
     language: AppLanguage,
+    hasCashAccount: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (
         name: String,
@@ -65,6 +66,9 @@ fun AddAccountDialog(
     ) -> Unit
 ) {
     val isBn = language == AppLanguage.BN
+    val availableTypes = remember(hasCashAccount) {
+        AccountType.values().filter { !hasCashAccount || it != AccountType.CASH }
+    }
     var nameEn by remember { mutableStateOf("") }
     var nameBn by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf(AccountType.BANK) }
@@ -122,7 +126,7 @@ fun AddAccountDialog(
             )
             Spacer(modifier = Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(AccountType.values()) { type ->
+                items(availableTypes) { type ->
                     val label = when (type) {
                         AccountType.CASH -> if (isBn) "ক্যাশ" else "Cash"
                         AccountType.BANK -> if (isBn) "ব্যাংক" else "Bank"
@@ -136,6 +140,22 @@ fun AddAccountDialog(
                         label = { Text(label) }
                     )
                 }
+            }
+            if (hasCashAccount) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = Strings.pick(
+                        language,
+                        en = "Cash is a single wallet option and does not have sub-accounts.",
+                        bn = "ক্যাশ একটি একক ওয়ালেট — এর কোনো সাব-অ্যাকাউন্ট যোগ করা যাবে না।",
+                        hi = "कैश केवल एक ही वॉलेट है; इसका कोई सब-अकाउंट नहीं होगा।",
+                        de = "Bargeld ist eine einzelne Wallet ohne Unterkonten.",
+                        fr = "Les espèces sont un portefeuille unique sans sous-comptes.",
+                        it = "Contanti è un portafoglio singolo senza sottoconti."
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))

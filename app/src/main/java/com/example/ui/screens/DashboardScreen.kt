@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,19 +26,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,19 +55,24 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import java.util.Calendar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -86,6 +104,12 @@ import com.example.ui.theme.TransferBlue
 import com.example.util.AppLanguage
 import com.example.util.CurrencyFormatter
 import com.example.util.Strings
+import com.example.util.WeatherKind
+import com.example.util.WeatherManager
+import com.example.util.WeatherUiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @Composable
 fun DashboardScreen(
@@ -118,7 +142,41 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val isBn = language == AppLanguage.BN
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var selectedTransactionForInvoice by remember { mutableStateOf<TransactionDetail?>(null) }
+
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            nowMillis = System.currentTimeMillis()
+            val millisIntoSecond = nowMillis % 1000L
+            val secondsIntoMinute = (nowMillis / 1000L) % 60L
+            val waitMillis = ((60L - secondsIntoMinute) * 1000L - millisIntoSecond).coerceIn(1000L, 60_000L)
+            delay(waitMillis)
+        }
+    }
+
+    var weatherState by remember {
+        mutableStateOf<WeatherUiState>(
+            WeatherManager.readCachedWeather(context)?.let { WeatherUiState.Ready(it) }
+                ?: WeatherUiState.Loading
+        )
+    }
+    var promptedCoarseLocationThisSession by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        weatherState = WeatherManager.fetchCurrentWeather(context, forceRefresh = false)
+    }
+
+    val coarseLocationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        coroutineScope.launch {
+            weatherState = WeatherUiState.Loading
+            weatherState = WeatherManager.fetchCurrentWeather(context, forceRefresh = true)
+        }
+    }
 
     val walletOverview = remember(accounts, accountBalances, allTransactions) {
         WalletHierarchyHelper.buildOverview(accounts, accountBalances, allTransactions)
@@ -131,43 +189,200 @@ fun DashboardScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 0. Compact Greeting & Today's Date Strip
+        // 0. Compact Greeting & Live Time / Date / Real Weather Strip
         item {
-            val greeting = remember(isBn) {
-                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val greeting = remember(language, nowMillis / 60_000L) {
+                val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+                val hour = cal.get(Calendar.HOUR_OF_DAY)
                 when {
-                    hour < 12 -> if (isBn) "সুপ্রভাত" else "Good morning"
-                    hour < 17 -> if (isBn) "শুভ অপরাহ্ণ" else "Good afternoon"
-                    else -> if (isBn) "শুভ সন্ধ্যা" else "Good evening"
+                    hour < 12 -> Strings.pick(
+                        language,
+                        en = "Good morning",
+                        bn = "সুপ্রভাত",
+                        hi = "सुप्रभात",
+                        de = "Guten Morgen",
+                        fr = "Bonjour",
+                        it = "Buongiorno",
+                        es = "Buenos días",
+                        ar = "صباح الخير"
+                    )
+                    hour < 17 -> Strings.pick(
+                        language,
+                        en = "Good afternoon",
+                        bn = "শুভ অপরাহ্ণ",
+                        hi = "शुभ दोपहर",
+                        de = "Guten Tag",
+                        fr = "Bon après-midi",
+                        it = "Buon pomeriggio",
+                        es = "Buenas tardes",
+                        ar = "مساء الخير"
+                    )
+                    else -> Strings.pick(
+                        language,
+                        en = "Good evening",
+                        bn = "শুভ সন্ধ্যা",
+                        hi = "शुभ संध्या",
+                        de = "Guten Abend",
+                        fr = "Bonsoir",
+                        it = "Buonasera",
+                        es = "Buenas noches",
+                        ar = "مساء الخير"
+                    )
                 }
             }
-            val todayLabel = remember(isBn) {
-                CurrencyFormatter.formatDate(System.currentTimeMillis(), isBn)
+            val liveTimeLabel = remember(isBn, nowMillis / 60_000L) {
+                WeatherManager.formatCurrentTime(nowMillis, isBn)
+            }
+            val todayLabel = remember(isBn, nowMillis / 60_000L) {
+                CurrencyFormatter.formatDate(nowMillis, isBn)
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = greeting,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (isBn) "আপনার আর্থিক সারসংক্ষেপ" else "Your financial overview",
+                        text = Strings.pick(
+                            language,
+                            en = "Your financial overview",
+                            bn = "আপনার আর্থিক সারসংক্ষেপ",
+                            hi = "आपका वित्तीय सारांश",
+                            de = "Ihre Finanzübersicht",
+                            fr = "Votre aperçu financier",
+                            it = "Il tuo riepilogo finanziario",
+                            es = "Tu resumen financiero",
+                            ar = "ملخصك المالي"
+                        ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = todayLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (!WeatherManager.hasCoarseLocationPermission(context) && !promptedCoarseLocationThisSession) {
+                                promptedCoarseLocationThisSession = true
+                                coarseLocationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                            } else {
+                                coroutineScope.launch {
+                                    weatherState = WeatherUiState.Loading
+                                    weatherState = WeatherManager.fetchCurrentWeather(context, forceRefresh = true)
+                                }
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    // 1. Live Time above Today's Date
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = if (isBn) "বর্তমান সময়" else "Current time",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = liveTimeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.testTag("home_live_time")
+                        )
+                    }
+
+                    // 2. Today's Date in the middle
+                    Text(
+                        text = todayLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("home_today_date")
+                    )
+
+                    // 3. Real Weather Temp below Today's Date
+                    when (val currentWeather = weatherState) {
+                        is WeatherUiState.Ready -> {
+                            val data = currentWeather.data
+                            val tempLabel = WeatherManager.formatTemperature(data.temperatureCelsius, isBn)
+                            val detailSuffix = if (data.city.isNotBlank()) {
+                                data.city
+                            } else {
+                                if (isBn) data.conditionBn else data.conditionEn
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .testTag("home_weather_temp"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = weatherKindIcon(data.kind),
+                                        contentDescription = if (isBn) data.conditionBn else data.conditionEn,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "$tempLabel • $detailSuffix",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        WeatherUiState.Loading -> {
+                            Text(
+                                text = if (isBn) "আবহাওয়া লোড হচ্ছে..." else "Loading weather...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("home_weather_temp")
+                            )
+                        }
+                        is WeatherUiState.Unavailable -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.testTag("home_weather_temp")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudQueue,
+                                    contentDescription = if (isBn) currentWeather.messageBn else currentWeather.messageEn,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = if (isBn) "${currentWeather.messageBn} • ট্যাপ করুন" else "${currentWeather.messageEn} • Tap",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -875,3 +1090,18 @@ private fun QuickActionButton(
         )
     }
 }
+
+private fun weatherKindIcon(kind: WeatherKind): ImageVector {
+    return when (kind) {
+        WeatherKind.SUNNY -> Icons.Default.WbSunny
+        WeatherKind.CLEAR_NIGHT -> Icons.Default.NightsStay
+        WeatherKind.PARTLY_CLOUDY -> Icons.Default.CloudQueue
+        WeatherKind.CLOUDY -> Icons.Default.Cloud
+        WeatherKind.FOG -> Icons.Default.CloudQueue
+        WeatherKind.DRIZZLE -> Icons.Default.Grain
+        WeatherKind.RAIN -> Icons.Default.WaterDrop
+        WeatherKind.STORM -> Icons.Default.Thunderstorm
+        WeatherKind.SNOW -> Icons.Default.AcUnit
+    }
+}
+

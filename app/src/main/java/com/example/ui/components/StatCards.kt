@@ -169,27 +169,15 @@ fun NetBalanceHeroCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (showTagline) {
-                        Strings.tagline(language)
-                    } else {
-                        if (isBn) "সব অ্যাকাউন্টের একত্রিত ব্যালেন্স" else "Aggregated balance across all wallets"
-                    },
-                    color = subFg,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = if (isBn) cardStyle.labelBn else cardStyle.labelEn,
-                    color = subFg,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            Text(
+                text = if (showTagline) {
+                    Strings.tagline(language)
+                } else {
+                    if (isBn) "সব অ্যাকাউন্টের একত্রিত ব্যালেন্স" else "Aggregated balance across all wallets"
+                },
+                color = subFg,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }

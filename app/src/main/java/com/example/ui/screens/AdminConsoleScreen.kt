@@ -101,10 +101,11 @@ fun AdminConsoleScreen(
     val families by adminViewModel.families.collectAsStateWithLifecycle()
     val selectedOverview by adminViewModel.selectedOverview.collectAsStateWithLifecycle()
     val auditLogs by adminViewModel.auditLogs.collectAsStateWithLifecycle()
+    val users by adminViewModel.users.collectAsStateWithLifecycle()
     val latestInviteCode by adminViewModel.latestInviteCode.collectAsStateWithLifecycle()
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Families, 2: Audit Log, 3: Themes
+    var activeTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Families, 2: Audit Log, 3: Themes (optional), 4/3: Users
     var localThemeBanner by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var showCreateFamilyDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
     var showExitConfirmDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -127,12 +128,13 @@ fun AdminConsoleScreen(
     }
 
     val tabs = if (isBn) {
-        if (themeManager != null) listOf("ওভারভিউ", "পরিবার", "অডিট লগ", "থিম কন্ট্রোল")
-        else listOf("সিস্টেম ওভারভিউ", "সব পরিবার", "অডিট লগ")
+        if (themeManager != null) listOf("ওভারভিউ", "পরিবার", "অডিট লগ", "থিম কন্ট্রোল", "ইউজার")
+        else listOf("সিস্টেম ওভারভিউ", "সব পরিবার", "অডিট লগ", "ইউজার")
     } else {
-        if (themeManager != null) listOf("Overview", "Families", "Audit Log", "Themes")
-        else listOf("Overview", "Families", "Audit Log")
+        if (themeManager != null) listOf("Overview", "Families", "Audit Log", "Themes", "Users")
+        else listOf("Overview", "Families", "Audit Log", "Users")
     }
+    val usersTabIndex = if (themeManager != null) 4 else 3
 
     LazyColumn(
         modifier = modifier
@@ -617,6 +619,168 @@ fun AdminConsoleScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                usersTabIndex -> {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (isBn) {
+                                    "সকল নিবন্ধিত ইউজার, রোল ও ক্রিপ্টোগ্রাফিক নিরাপত্তা (bcrypt পাসওয়ার্ড হ্যাশ ও SSH SHA-256)।"
+                                } else {
+                                    "Registered accounts, server roles & cryptographic security status (bcrypt password hashes & SSH SHA-256 fingerprints)."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                    if (users.isEmpty()) {
+                        item {
+                            Text(
+                                text = if (isBn) "কোনো নিবন্ধিত ইউজার পাওয়া যায়নি।" else "No user records returned yet. Run migration 006 on Supabase if needed.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    } else {
+                        val currentAdminUserId = (authState as? AdminAuthState.Authorized)?.userId.orEmpty()
+                        items(users, key = { it.userId }) { user ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("admin_user_card_${user.userId}"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = user.displayName,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = user.email.ifBlank { user.userId },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Surface(
+                                            color = when (user.role) {
+                                                "SUPER_ADMIN" -> EmeraldPrimary.copy(alpha = 0.16f)
+                                                "FAMILY_OWNER" -> TransferBlue.copy(alpha = 0.16f)
+                                                else -> MaterialTheme.colorScheme.surfaceVariant
+                                            },
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                text = user.role + if (user.isRestricted) " • RESTRICTED" else "",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (user.isRestricted) ExpenseRed else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            color = if (user.hasPasswordHash) IncomeGreen.copy(alpha = 0.12f) else ExpenseRed.copy(alpha = 0.12f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                text = if (user.hasPasswordHash) {
+                                                    "Password: ${user.passwordAlgo} ✓"
+                                                } else {
+                                                    "No Password Hash"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (user.hasPasswordHash) IncomeGreen else ExpenseRed,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                        if (user.sshFingerprintSha256.isNotBlank()) {
+                                            Surface(
+                                                color = TransferBlue.copy(alpha = 0.12f),
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            ) {
+                                                Text(
+                                                    text = "SSH: ${user.sshFingerprintSha256.take(20)}…",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TransferBlue,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf("SUPER_ADMIN", "FAMILY_OWNER", "FAMILY_MEMBER").forEach { candidateRole ->
+                                            val isSelfDemote = user.userId == currentAdminUserId && candidateRole != "SUPER_ADMIN"
+                                            FilterChip(
+                                                selected = user.role == candidateRole,
+                                                enabled = !isLoading && !isSelfDemote,
+                                                onClick = { adminViewModel.updateUserAppRole(user.userId, candidateRole) },
+                                                label = {
+                                                    Text(
+                                                        text = when (candidateRole) {
+                                                            "SUPER_ADMIN" -> "Admin"
+                                                            "FAMILY_OWNER" -> "Owner"
+                                                            else -> "Member"
+                                                        },
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    if (user.userId != currentAdminUserId) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                adminViewModel.setAccountRestriction(
+                                                    targetUserId = user.userId,
+                                                    restricted = !user.isRestricted,
+                                                    reason = if (user.isRestricted) "Restored by SUPER_ADMIN" else "Restricted by SUPER_ADMIN"
+                                                )
+                                            },
+                                            enabled = !isLoading,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(if (user.isRestricted) "Restore Access" else "Restrict Account")
+                                        }
+                                    }
                                 }
                             }
                         }
