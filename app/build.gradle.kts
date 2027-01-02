@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.time.Duration
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
   alias(libs.plugins.android.application)
@@ -92,6 +94,11 @@ android {
       isIncludeAndroidResources = true
       all {
         it.maxHeapSize = "2048m"
+        it.timeout.set(Duration.ofMinutes(5))
+        it.testLogging {
+          events("started", "passed", "skipped", "failed")
+          exceptionFormat = TestExceptionFormat.SHORT
+        }
         listOf(
           "robolectric.offline",
           "robolectric.dependency.dir",

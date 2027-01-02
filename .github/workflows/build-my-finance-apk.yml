@@ -145,6 +145,7 @@ jobs:
           ls -lh "$ROBO_DIR"
 
       - name: Run Unit Tests & Build Debug APK
+        timeout-minutes: 15
         run: |
           chmod +x "$APP_DIR/gradlew"
           RELEASE_TAG=""
@@ -173,10 +174,14 @@ jobs:
           fi
           ROBO_FLAGS="-Drobolectric.offline=true -Drobolectric.dependency.dir=$ROBO_DIR"
           if [ -f "$APP_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
-            (cd "$APP_DIR" && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon --console=plain -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
+            GRADLE_CMD="./gradlew"
           else
-            (cd "$APP_DIR" && gradle :app:testDebugUnitTest assembleDebug --no-daemon --console=plain -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
+            GRADLE_CMD="gradle"
           fi
+          echo "=== Step 1: Building Debug APK ==="
+          (cd "$APP_DIR" && $GRADLE_CMD assembleDebug --no-daemon --console=plain -Pandroid.disallowKotlinSourceSets=false $VERSION_FLAGS)
+          echo "=== Step 2: Running Unit Tests (Robolectric offline) ==="
+          (cd "$APP_DIR" && $GRADLE_CMD :app:testDebugUnitTest --no-daemon --console=plain --stacktrace -Pandroid.disallowKotlinSourceSets=false $ROBO_FLAGS $VERSION_FLAGS)
           mkdir -p apk_out
           find "$APP_DIR" -path "*/outputs/apk/debug/*.apk" -exec cp {} apk_out/ \;
           ls -lh apk_out/
