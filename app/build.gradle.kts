@@ -91,6 +91,7 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
+        it.maxHeapSize = "2048m"
         listOf(
           "robolectric.offline",
           "robolectric.dependency.dir",

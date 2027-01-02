@@ -17,9 +17,11 @@ import com.example.util.UserProfile
 import com.example.util.UserProfileManager
 import com.example.util.UserProfileStore
 import com.example.util.UserRoleBadge
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -263,7 +265,9 @@ class RoleRbacAndCredentialSecurityTest {
 
     @Test
     fun packageInstallerCallback_emitsConflictAndAbortedEvents() = runBlocking {
-        val conflictDeferred = async { AppUpdateChecker.installEvents.first() }
+        val conflictDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000L) { AppUpdateChecker.installEvents.first() }
+        }
         val conflictIntent = Intent(AppUpdateChecker.ACTION_PACKAGE_INSTALL_RESULT).apply {
             putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_CONFLICT)
             putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "INSTALL_FAILED_UPDATE_INCOMPATIBLE")
@@ -272,7 +276,9 @@ class RoleRbacAndCredentialSecurityTest {
         val conflictEvent = conflictDeferred.await()
         assertTrue(conflictEvent is ApkInstallEvent.Conflict)
 
-        val abortedDeferred = async { AppUpdateChecker.installEvents.first() }
+        val abortedDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000L) { AppUpdateChecker.installEvents.first() }
+        }
         val abortedIntent = Intent(AppUpdateChecker.ACTION_PACKAGE_INSTALL_RESULT).apply {
             putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)
         }

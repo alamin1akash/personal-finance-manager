@@ -98,17 +98,26 @@ data class UserProfile(
         }
 
         fun sanitizeContactPair(rawEmail: String, rawPhone: String): Pair<String, String> {
-            var email = rawEmail.trim()
-            var phone = rawPhone.trim()
-            if (phone.contains("@")) {
-                if (email.isBlank()) email = phone
-                phone = ""
+            val trimmedEmail = rawEmail.trim()
+            val trimmedPhone = rawPhone.trim()
+            val emailHasAt = trimmedEmail.contains("@")
+            val phoneHasAt = trimmedPhone.contains("@")
+            val emailLooksPhone = trimmedEmail.isNotBlank() && !emailHasAt && isValidPhoneNumber(trimmedEmail)
+            val phoneLooksPhone = trimmedPhone.isNotBlank() && !phoneHasAt && isValidPhoneNumber(trimmedPhone)
+
+            val resolvedEmail = when {
+                emailHasAt -> trimmedEmail
+                phoneHasAt -> trimmedPhone
+                !emailLooksPhone -> trimmedEmail
+                else -> ""
             }
-            if (email.isNotBlank() && !email.contains("@") && isValidPhoneNumber(email)) {
-                if (phone.isBlank()) phone = email
-                email = ""
+            val resolvedPhone = when {
+                phoneLooksPhone -> trimmedPhone
+                emailLooksPhone -> trimmedEmail
+                !phoneHasAt -> trimmedPhone
+                else -> ""
             }
-            return email to phone
+            return resolvedEmail to resolvedPhone
         }
     }
 }
